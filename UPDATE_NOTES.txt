@@ -1,11 +1,15 @@
-Chizzify 1.5 consolidated application
+CHIZZIFY AI v1.7 — HecaWorld unLTD Inc.
 
-This package combines the Direct OAuth Community Edition and the latest Gemini/Pexels API status fix.
+NEW INSTALLATION (authorized GitHub users)
+git clone https://github.com/Hecaworld/chizzify.git
+cd chizzify
+Linux: bash "Start Chizzify.sh"
+Windows: open Start Chizzify.bat
+macOS: open Start Chizzify.command
 
-Copy your own chizzify.env, .local_accounts/ and schedule.json from your existing installation.
-Do not copy or replace timer configuration unless you explicitly intend to change it.
-Your original systemd timers are not changed by extracting this ZIP.
+UPGRADES
+Finish active jobs and stop only the application's owned scheduler if needed. Back up chizzify.env, .local_accounts/, personal settings, topic queues and timer configuration securely. Review release notes and migration requirements. For an existing Git clone with a clean working tree:
+git pull --ff-only origin main
+Do not move a folder while its timer is registered or overwrite credentials. Non-Git installations need a separate migration plan.
 
-Launch on Linux: bash "Start Chizzify.sh"
-
-Live OAuth, browser UI, and publishing have not been tested in your environment.
+Fresh-clone and cross-platform validation remain pending. Never upload real credentials or private backups.

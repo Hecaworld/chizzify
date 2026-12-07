@@ -1,3 +1,25 @@
+# Chizzify AI — Release notes
+
+## v1.7 — Multi-account standalone edition (December 7, 2026)
+
+Source uploaded to the private GitHub repository; formal release pending.
+
+- Multiple saved YouTube, Facebook and Instagram profiles, independent activation and bulk removal with confirmation.
+- Redesigned account interface and Meta developer credential persistence.
+- Configuration template expanded to 31 parameters; local secrets, backups, runtime files and downloadable fonts excluded from Git.
+
+### Validation status
+
+Local account management has received user testing. Initial GitHub push succeeded. Preliminary credential pattern scans returned no matches; this is not a comprehensive audit. Fresh-clone installation, current regression tests, default settings, font downloads, per-platform publishing and native Windows/macOS validation remain outstanding.
+
+## v1.6 — Standalone preview
+
+Introduced the standalone authentication workflow.
+
+## Historical v1.5b notes
+
+The following results apply to the earlier release only, not v1.7.
+
 # Chizzify 1.5 — iteration b
 
 Complete source package: **chizzify-1.5b.zip**. The inner folder remains **chizzify-1.5**. All original application files are included, together with the new installer and tests.

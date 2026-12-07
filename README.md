@@ -1,10 +1,33 @@
-# Chizzify 1.5 — iteration b
+# Chizzify AI v1.7
 
-Open **START_HERE.html** for the illustrated-by-steps beginner guide for Windows, macOS and Linux. This is a complete source distribution, not a patch. The extracted application folder remains `chizzify-1.5`; only the ZIP is called `chizzify-1.5b.zip`.
+AI-assisted video creation, automation and social media publishing.
+
+Developed by HecaWorld unLTD Inc., Canada — https://hecaworld.com
+
+## Overview and new features
+
+Chizzify combines script and topic generation, stock media, narration, captions, rendering, scheduling and publishing in a locally operated application. Version 1.7 introduces multiple saved YouTube, Facebook and Instagram profiles, individual and simultaneous activation, bulk removal with confirmation, and an updated account interface. Standalone OAuth configuration includes Meta App ID and App Secret persistence. Platform permissions and developer application approval still apply; connecting an account does not establish successful publishing.
+
+## Install from GitHub
+
+The repository is private; authorized users must authenticate first.
+
+```bash
+git clone https://github.com/Hecaworld/chizzify.git
+cd chizzify
+```
+
+On Linux run `bash "Start Chizzify.sh"`. On Windows open `Start Chizzify.bat`; on macOS open `Start Chizzify.command`. Native Windows and macOS operation remains unverified for v1.7.
+
+Use `chizzify.env.example` as a configuration reference. Keep real credentials in `chizzify.env` and `.local_accounts/` locally. Supply your own appropriately licensed music. The installer is intended to download the caption font; fresh-clone verification is pending.
+
+## Detailed operating guide
+
+The following guide preserves earlier installer and scheduler behavior as documented for v1.5b. Legacy timer names are intentionally retained; current behavior, including multi-account completion semantics and default topic creation, must be verified before release. `START_HERE.html` may still display earlier version information.
 
 ## Start
 
-Extract the ZIP fully, then open:
+Clone the repository or extract the source ZIP fully, then open:
 
 - Windows: **Start Chizzify.bat**
 - macOS: **Start Chizzify.command**
@@ -83,4 +106,12 @@ For an electronics test, first save that topic in the series list with the Elect
 
 ## Validation and limitations
 
-See **RELEASE_NOTES.md** for the completed automated checks and remaining real-machine/account validation. Tests: `python3 -m unittest discover -s tests -v` using the installed project environment. A clean Linux installation, real local media test and account-page handoff passed. Native Windows/macOS installation, their OS timer registration and real account uploads still require target-system validation. API sign-in, account permissions, model availability, network access and platform processing remain prerequisites.
+See **RELEASE_NOTES.md** for historical automated checks and remaining real-machine/account validation. Tests: `python3 -m unittest discover -s tests -v` using the installed project environment. In v1.5b, a clean Linux installation, real local media test and account-page handoff passed. Native Windows/macOS installation, their OS timer registration and real account uploads still require target-system validation. API sign-in, account permissions, model availability, network access and platform processing remain prerequisites.
+
+## Proposed roadmap
+
+Version-aware updates, rollback, publishing analytics and broader platform validation are proposed, not shipped features.
+
+## Ownership
+
+Copyright (c) 2026 HecaWorld unLTD Inc. Third-party components retain their respective licenses. Distribution terms remain subject to the owner’s approval.
