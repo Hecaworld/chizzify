@@ -1,0 +1,5 @@
+# Optional offline backup voice (used when Microsoft's free voice is unavailable).
+# Large download: it pulls in PyTorch. Install with:  python install.py --with-kokoro
+kokoro>=0.9.4
+soundfile
+numpy

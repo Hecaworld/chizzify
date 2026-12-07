@@ -1,0 +1,131 @@
+# Never commit secrets, OAuth tokens or runtime state
+chizzify.env
+.local_accounts/
+client_secret.json
+.venv/
+venv/
+__pycache__/
+*.pyc
+logs/
+videos/
+temp_assets/
+output.mp4
+schedule.json
+*.bak*
+
+# ==========================================
+# Chizzify 1.7 - Security and Runtime Files
+# ==========================================
+
+# Environment variables and credentials
+.env
+.env.*
+*.env
+*.env.*
+!chizzify.env.example
+!.env.example
+
+# OAuth credentials and tokens
+client_secret*.json
+client_secrets*.json
+credentials*.json
+token*.json
+*access_token*.json
+*refresh_token*.json
+*oauth*.json
+*.pem
+*.key
+
+# Local account profiles
+.local_accounts/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Backups
+backup*/
+*.bak
+*.bak-*
+*.backup
+*.old
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated content and runtime directories
+jobs/
+logs/
+videos/
+temp_assets/
+output/
+outputs/
+downloads/
+cache/
+
+# Runtime state
+*_state.json
+topic_meta.json
+
+# Local user preferences and topics
+/look.json
+/schedule.json
+/niches.txt
+/topics.txt
+/parenting_topics.txt
+/series_topics.txt
+/trend_topics.txt
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Distribution archives
+*.zip
+*.tar.gz
+build/
+dist/
+*.egg-info/
+
+
+# Local media assets
+/bgm.mp3
+/Music/
+*.mp3
+*.mp4
+*.wav
+*.webm
+
+# Topic list backups
+/topic_lists/backups/
+
+# Additional credential files
+*.p12
+*.pfx
+*.credentials
+*.token
+
+
+# Previous source-code versions
+*.pre_facelift
+*.orig
+*.save
+
+
+# Fonts downloaded during installation
+/fonts/*.ttf
+/fonts/*.otf
+

@@ -1,0 +1,43 @@
+# Chizzify 1.5 — iteration b
+
+Complete source package: **chizzify-1.5b.zip**. The inner folder remains **chizzify-1.5**. All original application files are included, together with the new installer and tests.
+
+## End-to-end guided setup
+
+1. Open the OS launcher. It detects usable Python and offers a native installation if it is missing. No prerequisite commands need to be copied.
+2. A standard-library-only browser server opens before Chizzify's third-party packages exist.
+3. **Install missing components & test** installs private FFmpeg/ffprobe if required, application packages, settings and the caption font when available, then renders a real sample with video, audio and captions.
+4. **Continue to accounts & channel setup** starts a tracked setup-page process and opens it only after that exact child reports its bound local URL.
+5. **Setup progress** links each remaining step: keys, intended YouTube channel, niches/topic direction, appearance, real content generation, YouTube test upload, and named timer scheduling. It records saved configuration and actual job results rather than claiming that credentials alone prove uploads work.
+6. System installation/recheck/individual package and media installation/force-reinstall repair remain available through the installer link. Repairs refuse active jobs or enabled schedules, close only this launcher's tracked setup-page child, and leave OS timers alone.
+
+Account creation, native administrator/security approval, API keys, sign-ins, service charges and platform permissions/review still require the user. No account password is requested by the local page. An OS launcher must run first because an ordinary static browser page cannot install Python or execute native programs by itself.
+
+## Platform implementation
+
+- **Windows 10/11, 64-bit Intel/AMD or ARM64:** PowerShell launcher reuses supported Python, otherwise downloads Python 3.14.10 from python.org, verifies its published SHA-256 and Authenticode publisher, then installs it in this folder without changing the global PATH or installing another launcher. Private FFmpeg builds come from BtbN.
+- **macOS, Intel/Apple Silicon:** launcher reuses supported Python or downloads Python.org's universal package, checks SHA-256 and publisher signature, then runs Apple's native installer with administrator approval and certificate setup. No Homebrew is required. Portable FFmpeg/ffprobe come from OSXExperts, verified against published executable SHA-256 values.
+- **GNU/Linux, 64-bit Intel/AMD or ARM64:** launcher can install missing Python/venv/pip through apt, dnf, pacman or zypper with user approval. Private FFmpeg/ffprobe come from BtbN and require a compatible glibc system. Modern distribution repositories must provide Python 3.10+. Alpine/musl, 32-bit systems and obsolete distributions are outside the automatic installer’s supported path.
+- Compatible existing FFmpeg is reused on every platform. Downloaded tools must contain the required subtitle filter, H.264 encoder and MP3 encoder and run successfully before they are installed. Portable tools are added to the process PATH by envload, including for OS-scheduled jobs; no machine-wide PATH edit is needed.
+- Downloads use HTTPS and approved hosts only. BtbN archives use published SHA-256 digests/checksums; macOS executable hashes are pinned. Archive paths, links, devices, missing executables and duplicate executables are not blindly extracted. Downloads are not included in this source ZIP.
+
+## Preserved and corrected behavior
+
+- Versioned timer suffix default `1.5`, configurable in the setup page. Existing names are refused rather than force-replaced; unrelated timers are never disabled.
+- YouTube remains the principal completion destination; secondary platform failures remain logged and do not repeat completed main uploads.
+- Electronics & technology and Other niches retain topic/direction context. Metadata is scoped per queue, and separate folders keep separate channel settings.
+- Separate YouTube upload/search/other quota estimates remain in place; Google Cloud Console is authoritative across shared projects/folders.
+- Example `paste-here` / `paste-key-here` values no longer count as connected accounts or configured keys in diagnostics, publishing choices or the setup checklist.
+
+## Validation
+
+- 49 automated offline tests passed, covering the prior release plus installer source allowlisting, checksum failure, archive extraction, missing/duplicate executables, existing-tool reuse, failure reporting, timeouts, action concurrency, job/schedule guards, local account isolation, HTTP host/token protections, handoff readiness and honest checklist states.
+- A real clean Linux installation passed in a disposable project directory: fresh application venv/package installation, existing FFmpeg capability verification, real two-second audio/video/subtitle rendering, ffprobe stream verification, starting the account setup child, ready-file handoff and HTTP serving of installer/status/sample pages. No real account credentials, uploads or OS timers were used.
+- Python source compilation, embedded JavaScript syntax, HTML element IDs, POSIX launcher syntax and ZIP contents/integrity were checked during packaging.
+- Windows/macOS native launchers, their downloaded binaries and native timer registration still need live target-machine validation. PowerShell execution is not available in the review environment. Download-failure and checksum-rejection paths were tested with substitutes; the clean Linux run reused compatible system FFmpeg rather than downloading another copy. Live Gemini/voice services, OAuth sign-ins and social uploads still need configured-account trials. Full visual browser automation was not available; local HTTP and JavaScript syntax checks do not replace visual browser testing.
+
+## Operating notes
+
+Keep the launcher open until setup/installation/generation actions finish. Closing it stops its setup servers; it does not remove installed timers. Keep each channel in a permanent separate folder. Do not move a folder while its timer is registered. Due jobs can start immediately when enabling a timer. Windows/macOS timers require a signed-in session; Linux automatic scheduling requires systemd user services. Keep the computer awake and online.
+
+Corporate security policy, unavailable package repositories, service outages, expiring tokens and platform review requirements can still block a step; errors are surfaced and retryable, not labelled success. Optional Kokoro/TikTok/X paths from the original application remain present; the standard guided installation uses the existing online-voice workflow and YouTube/Facebook/Instagram interface. These optional paths were not tested live.

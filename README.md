@@ -1,0 +1,86 @@
+# Chizzify 1.5 — iteration b
+
+Open **START_HERE.html** for the illustrated-by-steps beginner guide for Windows, macOS and Linux. This is a complete source distribution, not a patch. The extracted application folder remains `chizzify-1.5`; only the ZIP is called `chizzify-1.5b.zip`.
+
+## Start
+
+Extract the ZIP fully, then open:
+
+- Windows: **Start Chizzify.bat**
+- macOS: **Start Chizzify.command**
+- Linux: **Start Chizzify.sh** (allow execution and choose Run in Terminal if your file manager requires it).
+
+The native launcher offers to install missing Python. Windows uses a checksum- and publisher-verified Python.org installer in this folder; macOS uses Python’s verified native package and asks for administrator approval; Linux uses its configured apt/dnf/pacman/zypper package manager with your approval. A supported existing 64-bit Python 3.10+ is reused. No copied terminal commands are needed on the normal supported path.
+
+The **first browser page has no third-party Python dependencies**. Choose the detected OS and click **Install missing components & test**. It installs private FFmpeg/ffprobe if needed, Python dependencies, settings and a caption font, then renders a real two-second video/audio/subtitle sample. It verifies downloaded binary checksums, required features and final readiness. Individual install, recheck and force-reinstall repair buttons are available. It does not mark installation successful when required checks fail.
+
+Click **Continue to accounts & channel setup** when ready. The next page opens **Setup progress**, with links and recorded checks for keys, channel sign-in, niches/direction, appearance, generation, YouTube upload and scheduling. A header link returns to system installation and repair. Account creation, passwords, API keys, service charges, permissions and any platform review remain the user's responsibility; they cannot be bypassed by the installer. Optional Kokoro remains optional and is not required by the standard online-voice workflow.
+
+The launcher stays open while setup is in use. The system installer starts and tracks its own account-setup child; closing the launcher stops those setup pages, not installed OS timers. Let any installation or generation job finish before closing it. Repair refuses active jobs or enabled schedules and never stops another timer. Reopening the launcher rechecks existing components rather than requiring a new installation.
+
+## Setup page
+
+The **Setup progress** tab guides these steps and records evidence from saved settings and completed jobs. Example placeholder keys are never counted as connected accounts.
+
+1. **Gemini and Pexels:** save and check your keys.
+2. **YouTube:** connect your channel; start with private videos. The API key for trends and the OAuth login for uploads serve different purposes.
+3. **Topics:** choose a niche and supply creative direction. Add your list, one topic per line, to the series queue. Set the trending niche separately.
+4. **Look and sound:** choose captions, font, voice/music mix and preview.
+5. **Create a video:** generate a local Short, Long, or both; inspect them before ticking Upload.
+6. **Schedule:** save posting times. Save the detected OS and timer suffix. Click **Install and start timer**, then **Check timer**. **Check saved schedule now** checks due saved times; it is not a force-post button. Due jobs may upload immediately.
+
+## Timer isolation
+
+Default names:
+
+| OS | Timer name |
+|---|---|
+| Windows | `Chizzify tick_1.5` |
+| macOS | `com.chizzify.tick_1.5` |
+| Linux | `chizzify-tick_1.5.timer` (with matching `.service`) |
+
+Choose a suffix such as `1.5_electronics` for another channel. Only letters, digits, dots, underscores and hyphens are allowed. Settings are saved to `timer.json`. A per-user ownership record prevents a second folder claiming the same name. An existing OS timer with that name is refused; no force-replacement or old-timer disabling is performed. `--disable-old` is no longer supported.
+
+The remove button removes only this folder's owned timer, and only after you click it. To rename it: remove its owned timer, save the new suffix, and install again. Repeated Install clicks check the owned timer rather than replace it. Keep the application folder at the same path while its timer is installed. Remove its timer before moving it.
+
+Keep the computer awake and online. Windows/macOS timers need your signed-in session; Linux requires systemd user services. No automatic cron fallback is installed. Closing the setup page does not stop a successfully installed OS timer. Stopping the setup process during a browser-started action can interrupt that action; wait for its result first.
+
+## Completion and publishing
+
+YouTube is the principal destination. For queued series posts, successful upload of the long YouTube video completes the topic; a failed YouTube teaser or FB/IG post is retained in the results and does not trigger another upload of the completed main video. Successful standalone YouTube shorts complete their queue topic even if secondary social posts fail. This preserves the existing queued completion policy.
+
+For a manual job, requested YouTube outputs determine upload-step success when YouTube is selected. Secondary failures are reported without failing the completed YouTube job. If YouTube is not selected, the selected social outputs determine upload-step success. A failed principal upload is reported as a failed job. There is no automatic secondary-platform retry. Review `logs/social_posts.log`, per-job `jobs/<id>/log.txt` and the setup page results. Facebook and Instagram are public when posted; YouTube's private setting does not apply to them.
+
+## Niches and multiple channels
+
+Built-in niches: Christian faith (default), Christian apologetics, Sports, Politics, Electronics & technology, and Other. Other requires at least 20 characters of direction. Optional direction applies to every niche. Niche and direction are saved per topic and queue. The same topic in two queues can use different directions. Existing legacy unscoped metadata remains readable. Appending duplicates leaves their existing direction intact; replace the list to assign a different direction to its existing topics. Changing the trending default affects newly discovered topics, not already queued topics.
+
+Electronics uses topic-relevant visual prompts and electronics tags rather than Biblical scenery and tags. AI-generated content still needs human review; current specifications or news are not verified by a live fact-checking system. This produces narrated videos with generated/stock imagery, not exact animated circuit simulations.
+
+For another channel extract a fresh copy to a separate folder, connect its own accounts, choose its niche, replace the default Bible topic list, and use a different timer suffix. New installations use their own `chizzify.env` on every OS. The installer copies a legacy `~/.chizzify.env` into the project if present, so review and replace inherited channel credentials. Scripts retain the legacy fallback only when no project settings file exists. Environment-variable overrides still take precedence.
+
+## Quota estimates
+
+Uploads and searches are tracked in separate daily buckets (default 100 each); other calls use a separate 10,000-unit default. Configure limits only to match Google Cloud Console using `YOUTUBE_UPLOAD_LIMIT`, `YOUTUBE_SEARCH_LIMIT`, and `YOUTUBE_DAILY_QUOTA`. The UI distinguishes uploads from searches. Counts are local estimates, not a promise or project-wide quota enforcement: other folders/apps, diagnostic calls and some retry behavior can consume additional quota. Google Cloud Console is authoritative. Old same-day records are migrated from the retained request log; older logs may be incomplete.
+
+Reference: https://developers.google.com/youtube/v3/determine_quota_cost
+
+## Optional command-line tools
+
+Use `python3` below (or `py -3` on Windows):
+
+```text
+python3 chizzify.py setup
+python3 chizzify.py doctor
+python3 chizzify.py schedule
+python3 chizzify.py test "Why capacitors store energy"
+python3 chizzify.py install-timer --suffix 1.5_electronics
+python3 chizzify.py install-timer --status
+python3 chizzify.py install-timer --remove
+```
+
+For an electronics test, first save that topic in the series list with the Electronics niche, or use Create a video and select the niche there. A command-line topic alone does not select a new niche.
+
+## Validation and limitations
+
+See **RELEASE_NOTES.md** for the completed automated checks and remaining real-machine/account validation. Tests: `python3 -m unittest discover -s tests -v` using the installed project environment. A clean Linux installation, real local media test and account-page handoff passed. Native Windows/macOS installation, their OS timer registration and real account uploads still require target-system validation. API sign-in, account permissions, model availability, network access and platform processing remain prerequisites.

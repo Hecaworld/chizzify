@@ -1,0 +1,10 @@
+# Chizzify 1.5 — parallel series and YouTube playlists
+
+- Schedule now has separate Bible/Story Behind and Parental Advice controls and times. The **same existing scheduler timer** runs both queues sequentially when due, with separate progress files (`series_state.json`, `parenting_state.json`). No second timer needed.
+- Parenting topics are preloaded in `parenting_topics.txt` (29 entries). Manage them under Topics → Parental Advice. Bible topics remain in `series_topics.txt`.
+- YouTube long videos are added to a playlist named `Story Behind` or `Parental Advice`, and Shorts to corresponding ` - Shorts` playlists. Missing playlists are created private. Playlist updates are best-effort and log errors without cancelling completed uploads.
+- **OAuth action required:** reconnect the YouTube account to grant `youtube.force-ssl` playlist-management permission. Previously issued tokens may not have this scope. Without reconnection uploads may continue but playlist updates may fail; verify the authorization flow before enabling scheduled uploads.
+- The long video's URL is already inserted into each Short's description. **YouTube's Shorts Related Video field cannot be assigned through the public YouTube Data API.** Set it manually in YouTube Studio after upload.
+- Back up your existing installation first. Copy your `.local_accounts`, `chizzify.env`, `schedule.json`, `series_state.json`, and any other state files into the replacement directory. Review the new Parental Advice schedule (off by default) and enable it explicitly. Never run two independent timers against the same installation.
+- The provided archive deliberately excludes secrets, OAuth credentials, logs, virtual environments, and runtime state files. Retain your existing ones. Reinstall dependencies if needed using `pip install -r requirements.txt` in your virtual environment.
+- Start the existing Chizzify interface using `./Start\ Chizzify.sh` on Linux; the scheduler uses the existing installed timer. Manual diagnostics: `python3 chizzify.py schedule`.
