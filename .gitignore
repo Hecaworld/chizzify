@@ -129,3 +129,6 @@ dist/
 /fonts/*.ttf
 /fonts/*.otf
 
+
+# Isolated installation test environment
+.test-home/
