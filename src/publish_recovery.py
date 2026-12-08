@@ -42,6 +42,52 @@ def assess(record, platform="instagram"):
             "Verify remote publishing status before retrying."
         )
 
+    # A manual recovery may have progressed beyond the
+    # original failed container. Never ignore that checkpoint.
+    if "manual_recovery" in record:
+        manual = record["manual_recovery"]
+
+        if not isinstance(manual, dict):
+            return decision(
+                "manual_review",
+                "Invalid manual recovery checkpoint. Do not retry."
+            )
+
+        stage = manual.get("stage")
+        container = valid_id(manual.get("container_id"))
+        media = valid_id(manual.get("media_id"))
+
+        if (
+            stage in ("published", "published_pending_verification")
+            and container
+            and media
+        ):
+            return decision(
+                "verify_media",
+                "Verify the recovered publication and reconcile.",
+                container,
+                media
+            )
+
+        if stage == "publish_requested" and container:
+            return decision(
+                "verify_publication",
+                "Recovery publication may have succeeded. Do not retry.",
+                container
+            )
+
+        if stage == "ready_to_publish" and container and not media:
+            return decision(
+                "verify_ready_container",
+                "Verify the recovery container before publication.",
+                container
+            )
+
+        return decision(
+            "manual_review",
+            "Incomplete manual recovery checkpoint. Do not retry."
+        )
+
     progress = record.get("progress")
 
     if not isinstance(progress, dict):

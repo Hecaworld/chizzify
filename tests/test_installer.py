@@ -171,6 +171,65 @@ class OnboardingTests(unittest.TestCase):
         import setup_keys
         cls.setup=setup_keys
 
+    def setUp(self):
+        # Onboarding tests must not depend on real saved accounts.
+        selected = patch.object(
+            self.setup.multi,
+            "selected",
+            return_value=None
+        )
+
+        self.selected_mock = selected.start()
+        self.addCleanup(selected.stop)
+
+    def test_active_profile_takes_precedence(self):
+        self.selected_mock.return_value = [
+            (
+                "youtube:123456",
+                {"platform": "youtube"}
+            ),
+            (
+                "instagram:654321",
+                {"platform": "instagram"}
+            )
+        ]
+
+        with patch.object(
+            self.setup,
+            "read_env",
+            return_value={
+                "YOUTUBE_REFRESH_TOKEN": "paste-here",
+                "YOUTUBE_PRIVACY": "private"
+            }
+        ):
+            configured, privacy = self.setup._configured()
+
+        self.assertTrue(configured["youtube"])
+        self.assertTrue(configured["instagram"])
+        self.assertFalse(configured["facebook"])
+        self.assertEqual(privacy, "private")
+
+    def test_disabled_profile_does_not_use_legacy_credentials(self):
+        self.selected_mock.return_value = []
+
+        with patch.object(
+            self.setup,
+            "read_env",
+            return_value={
+                "YOUTUBE_CLIENT_ID": "test-client",
+                "YOUTUBE_CLIENT_SECRET": "test-secret",
+                "YOUTUBE_REFRESH_TOKEN": "test-refresh",
+                "FB_PAGE_ID": "123456",
+                "FB_PAGE_ACCESS_TOKEN": "test-token",
+                "IG_USER_ID": "654321"
+            }
+        ):
+            configured, privacy = self.setup._configured()
+
+        self.assertFalse(configured["youtube"])
+        self.assertFalse(configured["facebook"])
+        self.assertFalse(configured["instagram"])
+
     def test_example_keys_are_not_connected_accounts(self):
         import envload
         for value in ['',None,'12345','paste-key-here','paste-here']:

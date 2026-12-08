@@ -11,6 +11,7 @@
     python chizzify.py schedule         show the schedule, today's runs and today's YouTube quota
     python chizzify.py install-timer    install the one timer that runs the schedule (use --suffix, --status, --print, --remove)
     python chizzify.py tick             run whatever is due right now (the timer does this every 5 minutes)
+    python chizzify.py recovery --help   inspect and recover publication attempts
     python chizzify.py paths            show where the project folder and settings file are
 
 You never need to activate the virtual environment: this launcher finds and uses it.
@@ -146,6 +147,8 @@ def main() -> int:
         return run_script("connect_channels.py", args)
     if cmd == "accounts":
         return run_script("accounts.py", args)
+    if cmd == "recovery":
+        return run_script("recovery_cli.py", args)
     if cmd == "doctor":
         return cmd_doctor()
     if cmd == "test":

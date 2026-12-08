@@ -118,6 +118,11 @@ class PublishingError(RuntimeError):
             "api_subcode": self.api_subcode,
             "retry_allowed": False,
             "requires_verification": True,
+            **(
+                {"diagnostic_source": self.diagnostic_source}
+                if hasattr(self, "diagnostic_source")
+                else {}
+            ),
         }
 
 
@@ -137,12 +142,51 @@ def from_response(response, stage):
     if not isinstance(error, dict):
         error = {}
 
-    return PublishingError(
+    code = safe_number(error.get("code"))
+    subcode = safe_number(error.get("error_subcode"))
+
+    debug = data.get("debug_info")
+
+    upload_diagnostic = (
+        stage == "Instagram upload"
+        and "debug_info" in data
+    )
+
+    if upload_diagnostic and isinstance(debug, dict):
+
+        if code is None:
+            for field in ("code", "error_code"):
+                code = safe_number(debug.get(field))
+                if code is not None:
+                    break
+
+        if subcode is None:
+            for field in ("error_subcode", "subcode"):
+                subcode = safe_number(debug.get(field))
+                if subcode is not None:
+                    break
+
+    result = PublishingError(
         stage=stage,
         http_status=response.status_code,
-        api_code=error.get("code"),
-        api_subcode=error.get("error_subcode"),
+        api_code=code,
+        api_subcode=subcode,
     )
+
+    if upload_diagnostic:
+        result.diagnostic_source = "upload_server"
+
+        if result.category in ("unknown", "request_rejected"):
+            result.category = "upload_server_rejection"
+            result.explanation = (
+                "Instagram upload server returned diagnostic "
+                "information. Verify the remote container "
+                "before attempting recovery."
+            )
+
+        result.args = (result.safe_message(),)
+
+    return result
 
 
 def failure_record(exc):

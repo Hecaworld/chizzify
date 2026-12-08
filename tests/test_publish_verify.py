@@ -36,6 +36,7 @@ class RemoteVerificationTests(unittest.TestCase):
                     self.key: {
                         "platform": "instagram",
                         "credentials": {
+                            "IG_USER_ID": "123456",
                             "IG_ACCESS_TOKEN": "test-secret"
                         }
                     }
@@ -63,6 +64,7 @@ class RemoteVerificationTests(unittest.TestCase):
         response.status_code = 200
         response.content = b"response"
         response.json.return_value = {
+            "id": self.container,
             "status_code": status
         }
         self.get.return_value = response
@@ -160,8 +162,50 @@ class RemoteVerificationTests(unittest.TestCase):
         self.assertEqual(kwargs["timeout"], 30)
         self.assertEqual(
             kwargs["params"]["fields"],
-            "status_code"
+            "id,status_code"
         )
+
+    def test_redirect_response_rejected(self):
+        self.response("FINISHED")
+        self.get.return_value.status_code = 302
+        result = self.verify()
+        self.assertFalse(result["ok"])
+
+    def test_non_200_success_response_rejected(self):
+        self.response("FINISHED")
+        self.get.return_value.status_code = 201
+        result = self.verify()
+        self.assertFalse(result["ok"])
+
+    def test_wrong_container_identity_rejected(self):
+        self.response("FINISHED")
+        self.get.return_value.json.return_value["id"] = "111111"
+        result = self.verify()
+        self.assertFalse(result["ok"])
+
+    def test_missing_container_identity_rejected(self):
+        self.response("FINISHED")
+        del self.get.return_value.json.return_value["id"]
+        result = self.verify()
+        self.assertFalse(result["ok"])
+
+    def test_wrong_account_identity_rejected(self):
+        with patch.object(
+            V.A, "registry",
+            return_value={
+                self.key: {
+                    "platform": "instagram",
+                    "credentials": {
+                        "IG_USER_ID": "999999",
+                        "IG_ACCESS_TOKEN": "test-secret"
+                    }
+                }
+            }
+        ):
+            result = self.verify()
+
+        self.assertFalse(result["ok"])
+        self.get.assert_not_called()
 
     def test_credentials_not_exposed(self):
         self.response("PUBLISHED")
