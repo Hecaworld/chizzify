@@ -1,6 +1,7 @@
 """Chizzify controlled publication recovery command."""
 
 import argparse
+import re
 import json
 import sys
 
@@ -69,6 +70,11 @@ def build_parser():
 
         if command == "reconcile":
             sub.add_argument(
+                "--approval-id",
+                help="Identifier returned by reconciliation preview"
+            )
+
+            sub.add_argument(
                 "--confirm",
                 choices=["RECONCILE"],
                 help="Approve updating the local publication record"
@@ -80,6 +86,24 @@ def build_parser():
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "reconcile":
+        if args.confirm == "RECONCILE":
+            if (
+                not isinstance(args.approval_id, str)
+                or not re.fullmatch(
+                    r"[0-9a-f]{64}", args.approval_id
+                )
+            ):
+                parser.error(
+                    "Reconciliation requires a valid "
+                    "--approval-id from a fresh preview."
+                )
+
+        elif args.approval_id is not None:
+            parser.error(
+                "--approval-id requires --confirm RECONCILE."
+            )
 
     try:
         envload.init()
@@ -106,11 +130,19 @@ def main(argv=None):
             )
 
         elif args.command == "reconcile":
-            result = publish_reconcile.reconcile(
-                args.video,
-                args.destination,
-                approved=args.confirm == "RECONCILE"
-            )
+            if args.confirm == "RECONCILE":
+                result = publish_reconcile.reconcile(
+                    args.video,
+                    args.destination,
+                    approved=True,
+                    approval_id=args.approval_id
+                )
+            else:
+                result = publish_reconcile.reconcile(
+                    args.video,
+                    args.destination,
+                    approved=False
+                )
 
         else:
             return 2

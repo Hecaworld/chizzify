@@ -65,6 +65,7 @@ TAB_KEYS = {
     "topics": [],
     "look": [],
     "create": [],
+    "recovery": [],
 }
 ALL_KEYS = [k for ks in TAB_KEYS.values() for k in ks]
 PLAIN_KEYS = {"META_APP_ID", "FB_PAGE_ID", "IG_USER_ID", "META_GRAPH_VERSION"}      # shown in full; everything else is shortened
@@ -1016,6 +1017,7 @@ def api_connect_meta_select(body):
 
 # ---- Local account manager (never changes schedules or timers)
 import multi_accounts as multi
+import recovery_web
 
 def api_destination_change(body):
     try: multi.change(body["name"],body["id"],body["action"])
@@ -1106,7 +1108,14 @@ def api_accounts_delete(body):
     return api_accounts_list({})
 
 
-ROUTES = {('POST','/api/accounts/destination'): api_destination_change, ('GET','/api/standalone/status'): api_standalone_status, ('POST','/api/connect/google/developer'): api_google_developer_save, ('POST','/api/connect/google'): api_connect_google,
+ROUTES = {
+    ("POST", "/api/recovery/options"): recovery_web.options,
+    ("POST", "/api/recovery/inspect"): recovery_web.inspect,
+    ("POST", "/api/recovery/preview"): recovery_web.preview,
+    ("POST", "/api/recovery/publish"): recovery_web.publish,
+    ("POST", "/api/recovery/reconcile-preview"): recovery_web.reconcile_preview,
+    ("POST", "/api/recovery/reconcile"): recovery_web.reconcile,
+    ('POST','/api/accounts/destination'): api_destination_change, ('GET','/api/standalone/status'): api_standalone_status, ('POST','/api/connect/google/developer'): api_google_developer_save, ('POST','/api/connect/google'): api_connect_google,
           ('GET','/api/connect/google/channels'): api_connect_google_channels,
           ('POST','/api/connect/google/select'): api_connect_google_select,
           ('POST','/api/connect/meta'): api_connect_meta,
@@ -1245,13 +1254,43 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, json.dumps({"ok": False, "error": "Not found."}))
         if not hmac.compare_digest(self.headers.get("X-Setup-Token", ""), SETUP_TOKEN):
             return self._send(403, json.dumps({"ok": False, "error": "Reload the page and try again."}))
+        # Recovery operations require authenticated, same-origin requests.
+        if path.startswith("/api/recovery/"):
+            origin = self.headers.get("Origin", "")
+            expected_origin = "http://" + self.headers.get("Host", "")
+
+            if origin and origin != expected_origin:
+                return self._send(403, json.dumps({
+                    "ok": False,
+                    "error": "Forbidden request origin."
+                }))
+
+            if self.headers.get("Sec-Fetch-Site", "") == "cross-site":
+                return self._send(403, json.dumps({
+                    "ok": False,
+                    "error": "Cross-site recovery request rejected."
+                }))
+
+            if method == "POST":
+                content_type = self.headers.get(
+                    "Content-Type", ""
+                ).split(";", 1)[0].strip().lower()
+
+                if content_type != "application/json":
+                    return self._send(415, json.dumps({
+                        "ok": False,
+                        "error": "JSON request required."
+                    }))
+
         body = {k: v[0] for k, v in parse_qs(parsed.query).items()} if method == "GET" else {}
         if method == "POST":
             try:
                 n = int(self.headers.get("Content-Length") or 0)
-                if n > ROUTE_LIMITS.get(path, 20000):
+                if n < 0 or n > ROUTE_LIMITS.get(path, 20000):
                     raise ValueError
                 body = json.loads(self.rfile.read(n) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError
             except ValueError:
                 return self._send(400, json.dumps({"ok": False, "error": "Bad request."}))
         try:
@@ -1259,6 +1298,11 @@ class Handler(BaseHTTPRequestHandler):
         except UserError as e:
             return self._send(400, json.dumps({"ok": False, "error": str(e), "can_force": e.can_force}))
         except Exception as e:   # never leak a secret in a stack trace
+            if path.startswith("/api/recovery/"):
+                return self._send(500, json.dumps({
+                    "ok": False,
+                    "error": "Recovery operation failed. Inspect the publication status before continuing."
+                }))
             return self._send(500, json.dumps({"ok": False, "error": "Unexpected error: " + scrub(str(e))[:200]}))
 
     def do_GET(self):
@@ -1546,6 +1590,139 @@ select,input[type=time]{padding:8px 10px;border:1px solid var(--line);border-rad
 .titem .tt{overflow-wrap:anywhere}.titem .tm{grid-column:1;color:var(--muted);font-size:.84rem}
 .titem .btn{grid-column:2;grid-row:1 / span 2;padding:6px 12px;font-size:.88rem}
 details.block>summary{font:600 1.15rem var(--serif);color:var(--ink)}
+
+/* RECOVERY_STUDIO_UI_V2 */
+
+#panel-recovery .recovery-subtitle {
+  color: var(--muted);
+  font-size: 14px;
+  margin-bottom: 22px;
+}
+
+#panel-recovery .recovery-action-card {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 22px;
+  margin: 0 0 16px;
+}
+
+#panel-recovery .recovery-card-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+#panel-recovery .recovery-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  background: rgba(100,140,230,.15);
+  color: var(--accent);
+  border-radius: 12px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+#panel-recovery .recovery-card-header h4 {
+  margin: 0 0 5px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+#panel-recovery .recovery-card-header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#panel-recovery .recovery-button-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+
+#panel-recovery .recovery-button-grid .btn {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 48px;
+  margin: 0 !important;
+  padding: 12px 14px;
+  border-radius: 9px;
+  box-sizing: border-box;
+  white-space: normal;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+#panel-recovery .recovery-button-grid .btn:disabled {
+  background: var(--bg) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--muted) !important;
+  opacity: .8 !important;
+  cursor: not-allowed;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+#panel-recovery .recovery-notice {
+  background: rgba(100,140,230,.07);
+  border: 1px solid rgba(100,140,230,.22);
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin-top: 20px;
+}
+
+#panel-recovery .recovery-notice strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+#panel-recovery .recovery-notice p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+#panel-recovery .recovery-security {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 18px 0 4px;
+  text-align: center;
+}
+
+#panel-recovery #recovery-status {
+  padding: 12px 16px;
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  #panel-recovery .recovery-button-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #panel-recovery .recovery-action-card {
+    padding: 16px;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -1567,6 +1744,9 @@ details.block>summary{font:600 1.15rem var(--serif);color:var(--ink)}
     <button role="tab" id="tab-topics" data-tab="topics" aria-selected="false" aria-controls="panel-topics">Topics</button>
     <button role="tab" id="tab-look" data-tab="look" aria-selected="false" aria-controls="panel-look">Look and sound</button>
     <button role="tab" id="tab-create" data-tab="create" aria-selected="false" aria-controls="panel-create">Create a video</button>
+    <button role="tab" id="tab-recovery"
+      data-tab="recovery" aria-selected="false"
+      aria-controls="panel-recovery">Publication Recovery</button>
   </div>
 
   <div class="grid" id="grid">
@@ -1926,6 +2106,122 @@ details.block>summary{font:600 1.15rem var(--serif);color:var(--ink)}
       </section>
 
 
+
+      <section class="panel" id="panel-recovery"
+        role="tabpanel" aria-labelledby="tab-recovery" hidden>
+
+        <div class="block">
+          <h2>Publication Recovery Center</h2>
+          <p>Inspect existing publication attempts without
+             uploading another video.</p>
+          <p>Automatic retries are disabled.</p>
+
+          <button class="btn ghost" type="button"
+            id="recovery-refresh">Refresh videos and accounts</button>
+
+          <p id="recovery-profile"></p>
+        </div>
+
+        <div class="block">
+          <h3>Select a video and destination</h3>
+
+          <label for="recovery-video">Local video</label>
+          <select id="recovery-video"></select>
+
+          <label for="recovery-destination">
+            Publication destination
+          </label>
+          <select id="recovery-destination"></select>
+
+          <p id="recovery-selection"></p>
+        </div>
+
+        <div class="block">
+          <h3>Publication status</h3>
+
+          <div class="recovery-button-grid"><button class="btn" type="button"
+            id="recovery-inspect">Inspect local record</button>
+
+          <button class="btn ghost" type="button"
+            id="recovery-remote">Verify remote status</button></div>
+
+          <p id="recovery-status" role="status"
+            aria-live="polite">Select a video and destination.</p>
+
+          <div id="recovery-result"></div>
+        </div>
+
+
+        <div class="block recovery-studio">
+
+          <h3>Recovery actions</h3>
+          <p class="recovery-subtitle">
+            Safely recover or reconcile existing publications.
+          </p>
+
+          <div class="recovery-action-card">
+            <div class="recovery-card-header">
+              <span class="recovery-symbol">&#8593;</span>
+              <div>
+                <h4>Recover publication</h4>
+                <p>Resume an existing Instagram container.</p>
+              </div>
+            </div>
+
+            <div class="recovery-button-grid">
+              <button class="btn ghost" type="button"
+                id="recovery-preview" disabled>
+                Preview recovery
+              </button>
+
+              <button class="btn" type="button"
+                id="recovery-publish" disabled>
+                Approve publication
+              </button>
+            </div>
+          </div>
+
+          <div class="recovery-action-card">
+            <div class="recovery-card-header">
+              <span class="recovery-symbol">&#10003;</span>
+              <div>
+                <h4>Reconcile publication</h4>
+                <p>Repair a verified local publication record.</p>
+              </div>
+            </div>
+
+            <div class="recovery-button-grid">
+              <button class="btn ghost" type="button"
+                id="recovery-reconcile-preview" disabled>
+                Verify published media
+              </button>
+
+              <button class="btn" type="button"
+                id="recovery-reconcile" disabled>
+                Reconcile record
+              </button>
+            </div>
+          </div>
+
+          <div class="recovery-notice">
+            <strong>Recovery status</strong>
+            <p id="recovery-approval" role="status"
+              aria-live="polite">
+              Inspect a publication record first.
+            </p>
+          </div>
+
+          <div class="recovery-security">
+            &#10003; Automatic retries disabled
+            &nbsp; &middot; &nbsp;
+            Explicit approval required
+          </div>
+
+        </div>
+
+
+      </section>
+
       <section class="panel" id="panel-create" role="tabpanel" aria-labelledby="tab-create" hidden>
         <p class="why" style="max-width:72ch">Make a video right now: type a topic, paste your own script, or both. Your script is used word for word; with only a topic, Chizzify writes the script in the niche you choose. Tick Short, Long or both, and choose whether to upload or only generate.</p>
         <div class="lookgrid">
@@ -2203,7 +2499,7 @@ async function refreshStatus() {
 
 function showTab(name) {
   activeTab = name;
-  const wide = name === "accounts" || name === "onboarding" || name === "schedule" || name === "topics" || name === "look" || name === "create";
+  const wide = name === "accounts" || name === "onboarding" || name === "schedule" || name === "topics" || name === "look" || name === "create" || name === "recovery";
   $("aside").hidden = wide; $("grid").classList.toggle("single", wide);
   if (name !== "schedule") stopProgress();
   if (["keys", "youtube", "meta"].includes(name)) refreshStatus().catch(() => {});
@@ -2213,6 +2509,7 @@ function showTab(name) {
   if (name === "topics") loadTopics().catch(showError);
   if (name === "look") loadLook().catch(showError);
   if (name === "create") loadMake().catch(showError);
+  if (name === "recovery") loadRecovery().catch(showError);
   document.querySelectorAll("[role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
   document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.id !== "panel-" + name; });
   $("done-box").hidden = true;
@@ -3077,6 +3374,479 @@ $('acc-save').onclick = () => run($('acc-save'), $('acc-err'), async () => {
   await loadAccounts();
   await notify('Profile saved', 'Profile "' + name + '" is saved. It never starts an upload by itself.');
 });
+
+
+// ---- publication recovery (read-only interface)
+
+let recoveryBusy = false;
+let recoveryDestinations = [];
+let recoveryInspection = null;
+let recoveryApproval = null;
+
+function invalidateRecoveryApproval() {
+  recoveryApproval = null;
+  $("recovery-approval").textContent =
+    "No active recovery approval.";
+}
+
+function recoveryContext() {
+  return JSON.stringify({
+    ...recoverySelection(),
+    profile: $("recovery-profile").textContent
+  });
+}
+
+function recoverySelection() {
+  return {
+    video: $("recovery-video").value,
+    destination: $("recovery-destination").value
+  };
+}
+
+function recoveryClear() {
+  recoveryInspection = null;
+  invalidateRecoveryApproval();
+  $("recovery-result").textContent = "";
+  $("recovery-status").textContent =
+    "Inspect the selected publication record.";
+
+  const selected = recoveryDestinations.find(
+    d => d.id === $("recovery-destination").value
+  );
+
+  $("recovery-selection").textContent = selected
+    ? selected.platform + " - " + selected.name +
+      (selected.enabled ? " (enabled)" : " (disabled)")
+    : "No destination selected.";
+
+  recoveryControls();
+}
+
+function recoveryControls() {
+  const selection = recoverySelection();
+  const ready = Boolean(
+    selection.video && selection.destination
+  );
+
+  $("recovery-inspect").disabled =
+    recoveryBusy || !ready;
+
+  $("recovery-remote").disabled =
+    recoveryBusy || !ready;
+
+  const selected = recoveryDestinations.find(
+    d => d.id === selection.destination
+  );
+
+  const inspected = recoveryInspection &&
+    recoveryInspection.context === recoveryContext();
+
+  const action = inspected
+    ? recoveryInspection.action : "";
+
+  const instagram = ready && selected &&
+    selected.platform === "instagram";
+
+  const approval = recoveryApproval &&
+    recoveryApproval.context === recoveryContext()
+    ? recoveryApproval : null;
+
+  $("recovery-preview").disabled =
+    recoveryBusy || !instagram || !selected.enabled ||
+    !["inspect_container", "verify_ready_container"].includes(action);
+
+  $("recovery-publish").disabled =
+    recoveryBusy || !instagram || !selected.enabled ||
+    !approval || approval.kind !== "publish";
+
+  $("recovery-reconcile-preview").disabled =
+    recoveryBusy || !instagram || action !== "verify_media";
+
+  $("recovery-reconcile").disabled =
+    recoveryBusy || !instagram ||
+    !approval || approval.kind !== "reconcile";
+
+  $("recovery-refresh").disabled = recoveryBusy;
+  $("recovery-video").disabled = recoveryBusy;
+  $("recovery-destination").disabled = recoveryBusy;
+}
+
+async function recoveryTask(fn) {
+  if (recoveryBusy) return;
+
+  recoveryBusy = true;
+  recoveryControls();
+
+  try {
+    await fn();
+  } catch (e) {
+    recoveryInspection = null;
+    invalidateRecoveryApproval();
+    $("recovery-status").textContent =
+      (e.data && e.data.detail)
+        || "Recovery request failed. Refresh and inspect again.";
+
+    $("recovery-result").textContent = "";
+  } finally {
+    recoveryBusy = false;
+    recoveryControls();
+  }
+}
+
+async function loadRecovery() {
+  await recoveryTask(async () => {
+    const old = recoverySelection();
+    recoveryInspection = null;
+    invalidateRecoveryApproval();
+
+    $("recovery-status").textContent =
+      "Loading local videos and destinations...";
+
+    $("recovery-result").textContent = "";
+
+    const data = await api(
+      "/api/recovery/options", {}
+    );
+
+    $("recovery-profile").textContent =
+      "Active profile: " +
+      (data.profile || "No active profile");
+
+    const videos = $("recovery-video");
+    const destinations = $("recovery-destination");
+
+    videos.textContent = "";
+    destinations.textContent = "";
+
+    recoveryDestinations = data.destinations || [];
+
+    videos.appendChild(
+      new Option("Select a video", "")
+    );
+
+    destinations.appendChild(
+      new Option("Select a destination", "")
+    );
+
+    (data.videos || []).forEach(v => {
+      const size = (v.size / 1048576).toFixed(1);
+
+      videos.appendChild(
+        new Option(
+          v.name + " (" + size + " MB)",
+          v.name
+        )
+      );
+    });
+
+    recoveryDestinations.forEach(d => {
+      destinations.appendChild(
+        new Option(
+          d.platform.toUpperCase() + " - " + d.name +
+          (d.enabled ? "" : " (disabled)"),
+          d.id
+        )
+      );
+    });
+
+    videos.value = old.video;
+    destinations.value = old.destination;
+
+    if (!videos.value) videos.selectedIndex = 0;
+    if (!destinations.value) destinations.selectedIndex = 0;
+
+    recoveryClear();
+
+    if (!(data.videos || []).length) {
+      $("recovery-status").textContent =
+        "No eligible local MP4 videos found.";
+    } else if (!recoveryDestinations.length) {
+      $("recovery-status").textContent =
+        "No destinations in the active account profile.";
+    }
+  });
+}
+
+function renderRecovery(data) {
+  const result = $("recovery-result");
+  result.textContent = "";
+
+  const add = (label, value) => {
+    if (value === undefined || value === null) return;
+
+    const line = document.createElement("p");
+    const heading = document.createElement("strong");
+
+    heading.textContent = label + ": ";
+    line.appendChild(heading);
+    line.appendChild(
+      document.createTextNode(String(value))
+    );
+
+    result.appendChild(line);
+  };
+
+  const recovery = data.recovery || {};
+  const remote = data.remote || {};
+
+  add("Platform", data.platform);
+  add("Action", data.action);
+  add("Container ID", data.container_id);
+  add("Media ID", data.media_id);
+  add("Container status", data.status_code);
+  add("Verified permalink", data.permalink);
+
+  if (data.publication_requested === true) {
+    add("Publication request", "Submitted; verify before continuing.");
+  }
+
+  if (data.remote_verified === true) {
+    add("Remote verification", "Verified");
+  }
+
+  if (typeof data.publication_successful === "boolean") {
+    add(
+      "Local publication record",
+      data.publication_successful
+        ? "Successful"
+        : "Not confirmed"
+    );
+  }
+
+  add("Recovery action", recovery.action);
+  add("Recommendation", recovery.message);
+  add("Container ID", recovery.container_id);
+  add("Media ID", recovery.media_id);
+
+  add("Remote status", remote.status_code);
+  add("Remote action", remote.action);
+  add("Remote verification", remote.detail);
+  add("Verified permalink", remote.permalink);
+
+  $("recovery-status").textContent =
+    data.detail || "Inspection completed.";
+}
+
+async function inspectRecovery(remote) {
+  await recoveryTask(async () => {
+    const selection = recoverySelection();
+    recoveryInspection = null;
+    invalidateRecoveryApproval();
+
+    if (!selection.video || !selection.destination) {
+      throw new Error("Select a video and destination.");
+    }
+
+    $("recovery-result").textContent = "";
+
+    $("recovery-status").textContent = remote
+      ? "Checking remote publication status..."
+      : "Inspecting local publication record...";
+
+    const data = await api(
+      "/api/recovery/inspect",
+      {...selection, remote}
+    );
+
+    renderRecovery(data);
+
+    if (data.ok === true &&
+        data.publication_successful === false &&
+        data.recovery) {
+      recoveryInspection = {
+        context: recoveryContext(),
+        action: data.recovery.action
+      };
+    }
+  });
+}
+
+$("recovery-refresh").onclick = loadRecovery;
+
+$("recovery-video").onchange = recoveryClear;
+
+$("recovery-destination").onchange = recoveryClear;
+
+$("recovery-inspect").onclick =
+  () => inspectRecovery(false);
+
+$("recovery-remote").onclick =
+  () => inspectRecovery(true);
+
+recoveryControls();
+
+
+
+// ---- controlled recovery actions
+
+async function previewRecovery(kind) {
+  await recoveryTask(async () => {
+    invalidateRecoveryApproval();
+
+    const selection = recoverySelection();
+    const context = recoveryContext();
+
+    $("recovery-status").textContent =
+      "Verifying existing publication checkpoint...";
+
+    const endpoint = kind === "publish"
+      ? "/api/recovery/preview"
+      : "/api/recovery/reconcile-preview";
+
+    const data = await api(endpoint, selection);
+
+    renderRecovery(data);
+
+    if (data.ok !== true ||
+        data.destination !== selection.destination ||
+        context !== recoveryContext()) {
+      return;
+    }
+
+    if (kind === "publish" &&
+        data.action === "review_publish" &&
+        data.status_code === "FINISHED" &&
+        /^[0-9a-f]{64}$/.test(data.approval_id || "") &&
+        /^[0-9]{1,32}$/.test(data.container_id || "")) {
+
+      recoveryApproval = {
+        kind,
+        context,
+        approvalId: data.approval_id,
+        containerId: data.container_id
+      };
+
+      $("recovery-approval").textContent =
+        "Container verified. Review and approve publication.";
+
+    } else if (
+        kind === "reconcile" &&
+        data.action === "review_reconciliation" &&
+        data.remote_verified === true &&
+        /^[0-9a-f]{64}$/.test(data.approval_id || "") &&
+        /^[0-9]{1,32}$/.test(data.media_id || "") &&
+        data.permalink) {
+
+      recoveryApproval = {
+        kind,
+        context,
+        approvalId: data.approval_id,
+        mediaId: data.media_id,
+        permalink: data.permalink
+      };
+
+      $("recovery-approval").textContent =
+        "Published media verified. Approve local reconciliation.";
+    }
+  });
+}
+
+async function approveRecovery(kind) {
+  await recoveryTask(async () => {
+    const approval = recoveryApproval;
+    const selection = recoverySelection();
+
+    if (!approval ||
+        approval.kind !== kind ||
+        approval.context !== recoveryContext()) {
+      invalidateRecoveryApproval();
+      return;
+    }
+
+    // Approval is single-use in the browser.
+    invalidateRecoveryApproval();
+
+    const publishing = kind === "publish";
+
+    const message = [
+      "Video: " + selection.video,
+      "Destination: " + selection.destination,
+      publishing
+        ? "Container: " + approval.containerId
+        : "Media: " + approval.mediaId,
+      publishing
+        ? "This will request publication on Instagram."
+        : "This updates the local publication record only.",
+      publishing
+        ? "The Reel may become publicly visible."
+        : "No new video will be uploaded or published."
+    ].join("\n\n");
+
+    const dialog = modal({
+      title: publishing
+        ? "Approve Instagram publication"
+        : "Approve publication reconciliation",
+      message,
+      cancelValue: false,
+      buttons: [
+        {label: "Cancel", value: false},
+        {
+          label: publishing
+            ? "Publish on Instagram"
+            : "Reconcile local record",
+          value: true,
+          primary: true
+        }
+      ]
+    });
+
+    const approved = await dialog.promise;
+
+    if (approved !== true) {
+      $("recovery-approval").textContent =
+        "Cancelled. Preview again before approving.";
+      return;
+    }
+
+    if (approval.context !== recoveryContext()) {
+      $("recovery-approval").textContent =
+        "Selection changed. Preview again.";
+      return;
+    }
+
+    recoveryInspection = null;
+
+    $("recovery-status").textContent = publishing
+      ? "Submitting approved publication..."
+      : "Verifying and reconciling publication...";
+
+    const body = publishing
+      ? {
+          ...selection,
+          approval_id: approval.approvalId,
+          confirm: "PUBLISH"
+        }
+      : {
+          ...selection,
+          approval_id: approval.approvalId,
+          confirm: "RECONCILE"
+        };
+
+    const endpoint = publishing
+      ? "/api/recovery/publish"
+      : "/api/recovery/reconcile";
+
+    const data = await api(endpoint, body);
+
+    renderRecovery(data);
+
+    $("recovery-approval").textContent =
+      "Operation finished. Inspect the record again.";
+  });
+}
+
+$("recovery-preview").onclick =
+  () => previewRecovery("publish");
+
+$("recovery-publish").onclick =
+  () => approveRecovery("publish");
+
+$("recovery-reconcile-preview").onclick =
+  () => previewRecovery("reconcile");
+
+$("recovery-reconcile").onclick =
+  () => approveRecovery("reconcile");
+
 
 // ---- start
 $("where").textContent = ENV_PATH;

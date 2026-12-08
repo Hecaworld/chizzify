@@ -162,13 +162,38 @@ class RecoveryCLITests(unittest.TestCase):
     def test_explicit_reconciliation(self):
         self.run_command(
             "reconcile",
-            ["--confirm", "RECONCILE"]
+            [
+                "--confirm", "RECONCILE",
+                "--approval-id", "a" * 64
+            ]
         )
 
         self.reconcile.assert_called_once_with(
             self.video,
             self.destination,
-            approved=True
+            approved=True,
+            approval_id="a" * 64
+        )
+
+    def test_reconcile_requires_approval_id(self):
+        self.assert_rejected(
+            ["reconcile"] + self.arguments
+            + ["--confirm", "RECONCILE"]
+        )
+
+    def test_reconcile_rejects_invalid_approval_id(self):
+        self.assert_rejected(
+            ["reconcile"] + self.arguments
+            + [
+                "--confirm", "RECONCILE",
+                "--approval-id", "invalid"
+            ]
+        )
+
+    def test_reconcile_approval_requires_confirmation(self):
+        self.assert_rejected(
+            ["reconcile"] + self.arguments
+            + ["--approval-id", "a" * 64]
         )
 
     def test_failed_operation_returns_nonzero(self):

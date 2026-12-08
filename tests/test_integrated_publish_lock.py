@@ -73,6 +73,24 @@ class IntegratedPublishingLockTests(unittest.TestCase):
 
         patches = [
             patch.object(
+                A, "active",
+                return_value="test-profile"
+            ),
+            patch.object(
+                A, "load",
+                return_value={
+                    "destinations": {
+                        self.destination: True
+                    }
+                }
+            ),
+            patch.object(
+                A, "registry",
+                return_value={
+                    self.destination: self.account
+                }
+            ),
+            patch.object(
                 A.accounts, "STORE", self.store
             ),
             patch.object(
@@ -113,6 +131,17 @@ class IntegratedPublishingLockTests(unittest.TestCase):
         for item in patches:
             item.start()
             self.addCleanup(item.stop)
+
+    def reconciliation_approval(self):
+        result = R.reconcile(
+            self.video,
+            self.destination
+        )
+
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["changed"])
+
+        return result["approval_id"]
 
     def marker_for(self, destination):
         marker_id = hashlib.sha256(
@@ -239,10 +268,13 @@ class IntegratedPublishingLockTests(unittest.TestCase):
 
         R.V.verify_instagram_media.side_effect = check_lock
 
+        approval = self.reconciliation_approval()
+
         result = R.reconcile(
             self.video,
             self.destination,
-            approved=True
+            approved=True,
+            approval_id=approval
         )
 
         self.assertTrue(result["ok"])
@@ -314,10 +346,13 @@ class IntegratedPublishingLockTests(unittest.TestCase):
     def test_reconciled_publication_not_uploaded_again(self):
         self.save_recoverable_record()
 
+        approval = self.reconciliation_approval()
+
         recovered = R.reconcile(
             self.video,
             self.destination,
-            approved=True
+            approved=True,
+            approval_id=approval
         )
 
         self.assertTrue(recovered["changed"])

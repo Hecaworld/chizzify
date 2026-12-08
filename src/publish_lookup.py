@@ -106,7 +106,24 @@ def inspect(video, destination, remote=False):
         context = locate(video, destination)
         record = read_record(context["marker"])
     except ValueError as exc:
-        result["detail"] = str(exc)
+        known_messages = {
+            "No active account profile.",
+            "Destination is not in the active profile.",
+            "Destination not found.",
+            "Unsupported publishing platform.",
+            "Original video not found.",
+            "No existing publication attempt.",
+            "Publication record unreadable. Manual review required.",
+            "Invalid publication record. Manual review required.",
+        }
+
+        message = str(exc)
+
+        result["detail"] = (
+            message if message in known_messages
+            else "Publication lookup failed. Manual review required."
+        )
+
         return result
     except Exception:
         result["detail"] = (

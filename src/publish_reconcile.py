@@ -1,5 +1,10 @@
 """Controlled reconciliation of verified publishing attempts."""
 
+import hashlib
+import hmac
+import json
+import re
+
 from datetime import datetime, timezone
 
 import multi_accounts as A
@@ -10,7 +15,54 @@ from publish_recovery import assess
 from publish_lock import attempt_lock, AttemptBusy
 
 
-def reconcile(video, destination, approved=False):
+def fingerprint(value):
+    """Generate a deterministic context fingerprint."""
+
+    encoded = json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False
+    ).encode("utf-8")
+
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def account_context(destination):
+    """Capture the active profile and destination configuration."""
+
+    profile = A.active()
+
+    if not profile:
+        raise ValueError("No active account profile.")
+
+    members = A.load(profile).get("destinations", {})
+
+    if destination not in members:
+        raise ValueError("Destination is not in the active profile.")
+
+    account = A.registry().get(destination)
+
+    if not isinstance(account, dict):
+        raise ValueError("Destination not found.")
+
+    if account.get("platform") != "instagram":
+        raise ValueError("Invalid reconciliation destination.")
+
+    return {
+        "profile": profile,
+        "destination": destination,
+        "enabled": members[destination] is True,
+        "account_fingerprint": fingerprint(account),
+    }
+
+
+def reconcile(
+    video,
+    destination,
+    approved=False,
+    approval_id=None
+):
     """Reconcile a trusted publication checkpoint.
 
     Never uploads, creates containers or publishes media.
@@ -64,6 +116,8 @@ def reconcile(video, destination, approved=False):
                 )
                 return result
 
+            account = account_context(destination)
+
             verification = V.verify_instagram_media(
                 destination,
                 media_id
@@ -81,8 +135,30 @@ def reconcile(video, destination, approved=False):
                 )
                 return result
 
+            approval_context = {
+                "operation": "reconcile",
+                "account": account,
+                "video_hash": context["video_hash"],
+                "record": original,
+                "container_id": container_id,
+                "media_id": media_id,
+                "permalink": verification["permalink"],
+            }
+
+            expected_approval = fingerprint(
+                approval_context
+            )
+
+            if account_context(destination) != account:
+                result["detail"] = (
+                    "Account context changed. "
+                    "Request a fresh reconciliation preview."
+                )
+                return result
+
             result.update({
                 "ok": True,
+                "approval_id": expected_approval,
                 "action": "review_reconciliation",
                 "destination": destination,
                 "media_id": media_id,
@@ -98,6 +174,30 @@ def reconcile(video, destination, approved=False):
             if approved is not True:
                 return result
 
+            if (
+                not isinstance(approval_id, str)
+                or not re.fullmatch(
+                    r"[0-9a-f]{64}", approval_id
+                )
+                or not hmac.compare_digest(
+                    approval_id,
+                    expected_approval
+                )
+            ):
+                result.pop("approval_id", None)
+
+                result.update({
+                    "ok": False,
+                    "changed": False,
+                    "action": "approval_required",
+                    "detail": (
+                        "Reconciliation approval is missing "
+                        "or no longer valid. "
+                        "Request a fresh preview."
+                    ),
+                })
+                return result
+
             # Recheck the video, destination and attempt record
             # immediately before updating local storage.
             current = L.locate(video, destination)
@@ -107,6 +207,7 @@ def reconcile(video, destination, approved=False):
                 or current["video_hash"] != context["video_hash"]
                 or current["platform"] != context["platform"]
                 or L.read_record(marker) != original
+                or account_context(destination) != account
             ):
                 result.update({
                     "ok": False,
@@ -136,6 +237,8 @@ def reconcile(video, destination, approved=False):
                 },
                 "original_attempt": original,
             }
+
+            result.pop("approval_id", None)
 
             A.atomic(marker, updated)
 
