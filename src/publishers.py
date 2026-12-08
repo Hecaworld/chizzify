@@ -121,71 +121,197 @@ def cross_post_long(video_path: str, title: str, description: str, only: list[st
 
 
 # ------------------------------------------------------------------ Instagram Reels
+def _instagram_check(response, stage):
+    """Require a successful Instagram HTTP response."""
+    if response.status_code != 200:
+        raise from_response(response, stage)
+
+    return _check(response, stage)
+
+
+def _instagram_upload_uri(value):
+    """Accept only the trusted HTTPS resumable upload host."""
+    from urllib.parse import urlsplit
+
+    if not isinstance(value, str) or not value:
+        raise PublishingError("Instagram container")
+
+    if any(ord(char) <= 32 or ord(char) == 127 for char in value):
+        raise PublishingError("Instagram container")
+
+    if chr(92) in value:
+        raise PublishingError("Instagram container")
+
+    try:
+        parsed = urlsplit(value)
+
+        trusted = (
+            parsed.scheme == "https"
+            and parsed.hostname == "rupload.facebook.com"
+            and parsed.netloc.lower() == "rupload.facebook.com"
+            and parsed.username is None
+            and parsed.password is None
+            and parsed.port is None
+            and bool(parsed.path.strip("/"))
+            and not parsed.fragment
+        )
+    except ValueError:
+        trusted = False
+
+    if not trusted:
+        raise PublishingError("Instagram container")
+
+    return value
+
+
 def post_instagram(video_path: str, caption: str) -> str:
-    ig_id = os.environ["IG_USER_ID"]
-    token = os.environ.get("IG_ACCESS_TOKEN") or os.environ["FB_PAGE_ACCESS_TOKEN"]
+    from publish_progress import valid_id
+
+    ig_id = valid_id(os.environ["IG_USER_ID"])
+
+    token = (
+        os.environ.get("IG_ACCESS_TOKEN")
+        or os.environ["FB_PAGE_ACCESS_TOKEN"]
+    )
+
     if token == PLACEHOLDER:
         token = os.environ["FB_PAGE_ACCESS_TOKEN"]
+
+    if not ig_id or not token or token == PLACEHOLDER:
+        raise PublishingError("Instagram container")
+
     size = os.path.getsize(video_path)
 
-    # Resumable upload, so the video does not need to be hosted at a public URL.
-    container = _check(requests.post(f"{GRAPH}/{ig_id}/media", timeout=60, data={
-        "media_type": "REELS", "upload_type": "resumable",
-        "caption": caption[:2200], "access_token": token}), "Instagram container")
-    container_id = container["id"]
+    if size <= 0:
+        raise PublishingError("Instagram upload")
+
+    container = _instagram_check(
+        requests.post(
+            f"{GRAPH}/{ig_id}/media",
+            timeout=60,
+            allow_redirects=False,
+            data={
+                "media_type": "REELS",
+                "upload_type": "resumable",
+                "caption": caption[:2200],
+                "access_token": token,
+            },
+        ),
+        "Instagram container",
+    )
+
+    container_id = valid_id(container.get("id"))
+
+    if not container_id:
+        raise PublishingError("Instagram container")
+
     checkpoint(
         "container_created",
-        container_id=container_id
+        container_id=container_id,
     )
-    upload_uri = container["uri"]
+
+    upload_uri = _instagram_upload_uri(
+        container.get("uri")
+    )
 
     with open(video_path, "rb") as f:
-        _check(requests.post(upload_uri, data=f, timeout=600, headers={
-            "Authorization": f"OAuth {token}", "offset": "0", "file_size": str(size)}),
-            "Instagram upload")
+        uploaded = _instagram_check(
+            requests.post(
+                upload_uri,
+                data=f,
+                timeout=600,
+                allow_redirects=False,
+                headers={
+                    "Authorization": f"OAuth {token}",
+                    "offset": "0",
+                    "file_size": str(size),
+                },
+            ),
+            "Instagram upload",
+        )
+
+    if uploaded.get("success") is not True:
+        raise PublishingError(
+            "Instagram upload",
+            http_status=200,
+        )
 
     checkpoint(
         "video_uploaded",
-        container_id=container_id
+        container_id=container_id,
     )
-    for _ in range(40):  # wait up to ~6 min for processing
-        st = _check(requests.get(f"{GRAPH}/{container_id}", timeout=30, params={
-            "fields": "status_code", "access_token": token}), "Instagram status")
-        code = st.get("status_code")
+
+    for _ in range(40):
+        status = _instagram_check(
+            requests.get(
+                f"{GRAPH}/{container_id}",
+                timeout=30,
+                allow_redirects=False,
+                params={
+                    "fields": "status_code",
+                    "access_token": token,
+                },
+            ),
+            "Instagram status",
+        )
+
+        code = status.get("status_code")
 
         checkpoint(
             "processing",
             container_id=container_id,
-            status_code=code
+            status_code=code,
         )
 
         if code == "FINISHED":
             checkpoint(
                 "ready_to_publish",
                 container_id=container_id,
-                status_code=code
+                status_code=code,
             )
             break
-        if code in ("ERROR", "EXPIRED"):
+
+        if code != "IN_PROGRESS":
             raise PublishingError("Instagram processing")
+
         time.sleep(10)
+
     else:
         raise PublishingError("Instagram processing")
 
     checkpoint(
         "publish_requested",
-        container_id=container_id
+        container_id=container_id,
     )
 
-    pub = _check(requests.post(f"{GRAPH}/{ig_id}/media_publish", timeout=60, data={
-        "creation_id": container_id, "access_token": token}), "Instagram publish")
+    published = _instagram_check(
+        requests.post(
+            f"{GRAPH}/{ig_id}/media_publish",
+            timeout=60,
+            allow_redirects=False,
+            data={
+                "creation_id": container_id,
+                "access_token": token,
+            },
+        ),
+        "Instagram publish",
+    )
+
+    media_id = valid_id(published.get("id"))
+
+    if not media_id:
+        raise PublishingError(
+            "Instagram publish",
+            http_status=200,
+        )
+
     checkpoint(
         "published",
         container_id=container_id,
-        media_id=pub["id"]
+        media_id=media_id,
     )
 
-    return f"instagram_media_id:{pub['id']}"
+    return f"instagram_media_id:{media_id}"
 
 
 # ------------------------------------------------------------------ TikTok

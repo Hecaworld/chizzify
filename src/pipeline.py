@@ -650,7 +650,9 @@ def assemble_video_with_ffmpeg(num_scenes: int, output_dir: str = "temp_assets",
             "-map", "[v]",
             "-map", "1:a",
             "-c:v", "libx264", "-preset", "veryfast",
-            "-c:a", "aac", "-b:a", "192k",
+            "-c:a", "aac", "-profile:a", "aac_low",
+            "-ar", "48000", "-ac", "2",
+            "-b:a", "192k",
             "-pix_fmt", "yuv420p", "-r", str(fps),
             "-t", f"{duration:.3f}",
             scene_mp4
@@ -671,6 +673,7 @@ def assemble_video_with_ffmpeg(num_scenes: int, output_dir: str = "temp_assets",
         "-safe", "0",
         "-i", list_file_path,
         "-c", "copy",
+        "-movflags", "+faststart",
         temp_merged
     ]
     print(f"Stitching scenes together...")
@@ -690,14 +693,22 @@ def assemble_video_with_ffmpeg(num_scenes: int, output_dir: str = "temp_assets",
             "-map", "[aout]",
             "-c:v", "copy",
             "-c:a", "aac",
+            "-profile:a", "aac_low",
+            "-ar", "48000", "-ac", "2",
             "-b:a", "192k",
+            "-movflags", "+faststart",
             "-shortest",
             final_output
         ]
         subprocess.run(bgm_cmd, check=True)
     elif voice != 100:
         subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", temp_merged, "-af", f"volume={voice / 100:.3f}",
-                        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", final_output], check=True)
+                        "-c:v", "copy", "-c:a", "aac",
+                        "-profile:a", "aac_low",
+                        "-ar", "48000", "-ac", "2",
+                        "-b:a", "192k",
+                        "-movflags", "+faststart",
+                        final_output], check=True)
     else:
         os.replace(temp_merged, final_output)
 
