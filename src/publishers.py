@@ -4,6 +4,8 @@ import time
 import datetime
 import requests
 import envload
+from publish_errors import PublishingError, from_response, failure_record
+from publish_progress import checkpoint
 
 GRAPH_VERSION = os.environ.get("META_GRAPH_VERSION", "v25.0")
 GRAPH = f"https://graph.facebook.com/{GRAPH_VERSION}"
@@ -28,8 +30,36 @@ def log_social(topic_title: str, platform: str, ok: bool, detail: str) -> None:
 
 def _check(resp: requests.Response, what: str) -> dict:
     if not resp.ok:
-        raise RuntimeError(f"{what} failed: HTTP {resp.status_code} {resp.text[:300]}")
-    return resp.json() if resp.content else {}
+        raise from_response(resp, what)
+
+    if not resp.content:
+        return {}
+
+    try:
+        data = resp.json()
+    except ValueError:
+        raise PublishingError(
+            what, http_status=resp.status_code
+        ) from None
+
+    if not isinstance(data, dict):
+        raise PublishingError(
+            what, http_status=resp.status_code
+        )
+
+    error = data.get("error")
+
+    if error:
+        tiktok_success = (
+            what.startswith("TikTok ")
+            and isinstance(error, dict)
+            and error.get("code") == "ok"
+        )
+
+        if not tiktok_success:
+            raise from_response(resp, what)
+
+    return data
 
 
 # ------------------------------------------------------------------ Facebook Reels
@@ -72,10 +102,10 @@ def cross_post_long(video_path: str, title: str, description: str, only: list[st
     """Long-form video: Facebook only (YouTube is uploaded by the caller). NEVER raises."""
     results = {}
     try:
-        if "facebook" not in enabled_platforms(only or ["facebook"]):
+        if "facebook" not in enabled_platforms(["facebook"] if only is None else only):
             return results
     except Exception as e:
-        log_social(title, "facebook-long", False, f"setup crash: {str(e)[:300]}")
+        log_social(title, "facebook-long", False, f"setup crash: {failure_record(e)['detail']}")
         return results
     print("\n=== Posting the long video to facebook ===")
     try:
@@ -84,9 +114,9 @@ def cross_post_long(video_path: str, title: str, description: str, only: list[st
         log_social(title, "facebook-long", True, detail)
         print(f"  facebook (long): OK ({detail})")
     except Exception as e:
-        results["facebook_long"] = {"ok": False, "detail": str(e)[:300]}
-        log_social(title, "facebook-long", False, str(e)[:300])
-        print(f"  facebook (long): FAILED, continuing. {str(e)[:300]}")
+        results["facebook_long"] = {"ok": False, "detail": failure_record(e)['detail']}
+        log_social(title, "facebook-long", False, failure_record(e)["detail"])
+        print(f"  facebook (long): FAILED, continuing. {failure_record(e)['detail']}")
     return results
 
 
@@ -102,27 +132,59 @@ def post_instagram(video_path: str, caption: str) -> str:
     container = _check(requests.post(f"{GRAPH}/{ig_id}/media", timeout=60, data={
         "media_type": "REELS", "upload_type": "resumable",
         "caption": caption[:2200], "access_token": token}), "Instagram container")
-    container_id, upload_uri = container["id"], container["uri"]
+    container_id = container["id"]
+    checkpoint(
+        "container_created",
+        container_id=container_id
+    )
+    upload_uri = container["uri"]
 
     with open(video_path, "rb") as f:
         _check(requests.post(upload_uri, data=f, timeout=600, headers={
             "Authorization": f"OAuth {token}", "offset": "0", "file_size": str(size)}),
             "Instagram upload")
 
+    checkpoint(
+        "video_uploaded",
+        container_id=container_id
+    )
     for _ in range(40):  # wait up to ~6 min for processing
         st = _check(requests.get(f"{GRAPH}/{container_id}", timeout=30, params={
             "fields": "status_code", "access_token": token}), "Instagram status")
         code = st.get("status_code")
+
+        checkpoint(
+            "processing",
+            container_id=container_id,
+            status_code=code
+        )
+
         if code == "FINISHED":
+            checkpoint(
+                "ready_to_publish",
+                container_id=container_id,
+                status_code=code
+            )
             break
         if code in ("ERROR", "EXPIRED"):
-            raise RuntimeError(f"Instagram processing ended with {code}")
+            raise PublishingError("Instagram processing")
         time.sleep(10)
     else:
-        raise RuntimeError("Instagram processing timed out")
+        raise PublishingError("Instagram processing")
+
+    checkpoint(
+        "publish_requested",
+        container_id=container_id
+    )
 
     pub = _check(requests.post(f"{GRAPH}/{ig_id}/media_publish", timeout=60, data={
         "creation_id": container_id, "access_token": token}), "Instagram publish")
+    checkpoint(
+        "published",
+        container_id=container_id,
+        media_id=pub["id"]
+    )
+
     return f"instagram_media_id:{pub['id']}"
 
 
@@ -166,7 +228,7 @@ def post_tiktok(video_path: str, title: str) -> str:
                             "chunk_size": size, "total_chunk_count": 1},
         }), "TikTok init")
     if init.get("error", {}).get("code", "ok") != "ok":
-        raise RuntimeError(f"TikTok init error: {init['error']}")
+        raise PublishingError("TikTok init")
     publish_id, upload_url = init["data"]["publish_id"], init["data"]["upload_url"]
 
     with open(video_path, "rb") as f:
@@ -213,14 +275,25 @@ def _is_set(var: str) -> bool:
 
 def enabled_platforms(only: list[str] | None = None) -> list[str]:
     """A platform is enabled when all its env vars are set to something other than the 12345 placeholder."""
-    names = only if only else list(PLATFORMS)
+    names = only if only is not None else list(PLATFORMS)
     out = []
     for n in names:
         if n not in PLATFORMS:
             print(f"  Unknown platform '{n}' ignored.")
             continue
         needs = PLATFORMS[n][0]
-        if all(_is_set(v) for v in needs):
+        if n == "instagram":
+            configured = (
+                _is_set("IG_USER_ID")
+                and (
+                    _is_set("IG_ACCESS_TOKEN")
+                    or _is_set("FB_PAGE_ACCESS_TOKEN")
+                )
+            )
+        else:
+            configured = all(_is_set(v) for v in needs)
+
+        if configured:
             out.append(n)
         elif only:
             print(f"  Platform '{n}' requested but its keys are missing or still 12345; skipping.")
@@ -237,7 +310,7 @@ def cross_post(video_path: str, title: str, description: str, hashtags: list[str
         short_caption = f"{title} {' '.join(hashtags[:8])}".strip()
         platforms = enabled_platforms(only)
     except Exception as e:
-        log_social(title, "all", False, f"setup crash: {str(e)[:300]}")
+        log_social(title, "all", False, f"setup crash: {failure_record(e)['detail']}")
         return results
 
     for name in platforms:
@@ -255,7 +328,7 @@ def cross_post(video_path: str, title: str, description: str, hashtags: list[str
             log_social(title, name, True, detail)
             print(f"  {name}: OK ({detail})")
         except Exception as e:
-            results[name] = {"ok": False, "detail": str(e)[:300]}
-            log_social(title, name, False, str(e)[:300])
-            print(f"  {name}: FAILED, continuing. {str(e)[:300]}")
+            results[name] = {"ok": False, "detail": failure_record(e)['detail']}
+            log_social(title, name, False, failure_record(e)["detail"])
+            print(f"  {name}: FAILED, continuing. {failure_record(e)['detail']}")
     return results

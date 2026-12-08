@@ -1,3 +1,4 @@
+from pathlib import Path
 """Regression tests for the 1.5 fixes: env preview, stale environment, Gemini busy handling, topic adding, no native dialogs."""
 import os, re, sys, tempfile, unittest
 from unittest import mock
@@ -17,7 +18,7 @@ class StatusPreview(unittest.TestCase):
     def test_status_reports_values_from_file(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "chizzify.env")
-            open(path, "w").write('GEMINI_API_KEY="AIzaSyABCDEFGHIJKLMNOPQRSTUV"\nFB_PAGE_ID=12345678\nPEXELS_API_KEY=paste-key-here\n')
+            Path(path).write_text('GEMINI_API_KEY="AIzaSyABCDEFGHIJKLMNOPQRSTUV"\nFB_PAGE_ID=12345678\nPEXELS_API_KEY=paste-key-here\n')
             with mock.patch.object(setup_keys, "ENV_FILE", path), mock.patch.dict(os.environ, {}, clear=False):
                 os.environ.pop("PEXELS_API_KEY", None); os.environ.pop("GEMINI_API_KEY", None)
                 r = setup_keys.api_status({})
@@ -33,14 +34,14 @@ class StatusPreview(unittest.TestCase):
 
     def test_no_native_dialogs_anywhere(self):
         for rel in ("src/setup_keys.py", "bootstrap/installer.html"):
-            text = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+            text = Path(os.path.join(ROOT, rel)).read_text(encoding="utf-8")
             self.assertIsNone(re.search(r"(?<![A-Za-z.])(alert|confirm|prompt)\(", text), rel + " uses a native browser dialog")
 
 
 class StaleEnvironment(unittest.TestCase):
     def test_placeholder_in_environment_does_not_hide_file_key(self):
         with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "x.env"); open(path, "w").write("GEMINI_API_KEY=AIzaRealKeyRealKeyRealKey1234\n")
+            path = os.path.join(d, "x.env"); Path(path).write_text("GEMINI_API_KEY=AIzaRealKeyRealKeyRealKey1234\n")
             with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "paste-key-here", "CHIZZIFY_ENV_FILE": path}), \
                  mock.patch.object(envload, "_done", False):
                 envload.init()
@@ -124,14 +125,14 @@ class TopicAdding(unittest.TestCase):
         s.save_topic_list("parenting", "One\nTwo | Tag", "replace", "christian", "")
         with open(s._path("parenting"), "w") as f: f.write("# Series 1: Heading\n\nOne\nTwo | Tag\n")
         r = s.save_topic_list("parenting", "two\nThree\n# note\nFour | A, B", "append", "christian", "")
-        self.assertTrue(open(s._path("parenting")).read().startswith("# Series 1: Heading\n\nOne"))   # append keeps your headings
+        self.assertTrue(Path(s._path("parenting")).read_text().startswith("# Series 1: Heading\n\nOne"))   # append keeps your headings
         self.assertEqual((r["added"], r["duplicates"], r["total"]), (2, 1, 4))
         self.assertEqual([t for t, _ in s.read_list("parenting")], ["One", "Two", "Three", "Four"])
         items = s.list_items("parenting"); self.assertEqual(items[0]["status"], "waiting")
-        raw = open(s._path("parenting")).read()
+        raw = Path(s._path("parenting")).read_text()
         with open(s._path("parenting"), "w") as f: f.write("# Series 1: Heading\n" + raw.split("\n", 1)[1].replace("Three", "Three") + "\n# Series 2\n")
         s.remove_topic("parenting", "Three")
-        kept = open(s._path("parenting")).read()
+        kept = Path(s._path("parenting")).read_text()
         self.assertIn("# Series 1: Heading", kept); self.assertIn("# Series 2", kept)     # headings survive a removal
         self.assertEqual([t for t, _ in s.read_list("parenting")], ["One", "Two", "Four"])
         with self.assertRaises(ValueError): s.remove_topic("parenting", "Nope")
@@ -239,12 +240,14 @@ class YouTubeSignIn(unittest.TestCase):
         import pipeline
         self.assertTrue(issubclass(pipeline.YouTubeAuthError, pipeline.ServiceOutage))
 
+    @__import__("unittest.mock", fromlist=["patch"]).patch("multi_accounts.active", new=lambda: "")
+    @__import__("unittest.mock", fromlist=["patch"]).patch("multi_accounts.selected", new=lambda *args, **kwargs: None)
     def test_preflight_stops_the_run_before_generating(self):
         import series, store
         with tempfile.TemporaryDirectory() as d:
             for name, val in (("ROOT", d), ("TOPIC_META", os.path.join(d, "m.json"))):
                 mock.patch.object(store, name, val).start()
-            open(os.path.join(d, "series_topics.txt"), "w").write("One\n")
+            Path(os.path.join(d, "series_topics.txt")).write_text("One\n")
             def boom(): raise series.P.YouTubeAuthError("not connected")
             called = []
             with mock.patch.object(series.P, "get_youtube_service", boom), mock.patch.object(series, "run_series_post", lambda *a, **k: called.append(1)), \

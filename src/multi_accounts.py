@@ -3,6 +3,7 @@ import json, os, tempfile, threading
 from contextlib import contextmanager
 import accounts, envload
 LOCK = threading.RLock()
+CREDENTIAL_LOCK = threading.RLock()
 FIELDS = {'youtube': ('YOUTUBE_CHANNEL_ID','YOUTUBE_CLIENT_ID','YOUTUBE_CLIENT_SECRET','YOUTUBE_REFRESH_TOKEN'), 'facebook': ('FB_PAGE_ID','FB_PAGE_ACCESS_TOKEN'), 'instagram': ('IG_USER_ID','IG_ACCESS_TOKEN')}
 
 def active():
@@ -10,12 +11,31 @@ def active():
     return p.read_text().strip() if p.exists() else ''
 
 def atomic(path, data):
+    """Persist JSON through a private, atomic file replacement."""
     fd, tmp = tempfile.mkstemp(dir=path.parent)
+
     try:
-        with os.fdopen(fd,'w') as f: json.dump(data,f)
-        os.replace(tmp,path)
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f)
+            f.flush()
+            os.fsync(f.fileno())
+
+        os.replace(tmp, path)
+
+        # Flush directory metadata on POSIX systems.
+        if os.name == "posix":
+            directory_fd = os.open(
+                str(path.parent),
+                os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+            )
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+
     finally:
-        if os.path.exists(tmp): os.unlink(tmp)
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 def registry():
     accounts.ensure_store()
@@ -77,11 +97,24 @@ def selected(platforms=None):
 
 @contextmanager
 def credentials(rec):
-    old={k:os.environ.get(k) for k in accounts.KEYS}
-    try:
-        for k in accounts.KEYS: os.environ[k]=rec['credentials'].get(k,'12345')
-        yield
-    finally:
-        for k,v in old.items():
-            if v is None: os.environ.pop(k,None)
-            else: os.environ[k]=v
+    """Serialize cooperating account credential contexts."""
+    with CREDENTIAL_LOCK:
+        old = {
+            k: os.environ.get(k)
+            for k in accounts.KEYS
+        }
+
+        try:
+            for k in accounts.KEYS:
+                os.environ[k] = rec["credentials"].get(
+                    k, "12345"
+                )
+
+            yield
+
+        finally:
+            for k, value in old.items():
+                if value is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = value

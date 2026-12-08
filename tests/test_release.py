@@ -220,6 +220,8 @@ class SetupControlTests(unittest.TestCase):
         self.assertIn('X-Setup-Token', setup.PAGE)
         self.assertIn('hmac.compare_digest', Path(setup.__file__).read_text())
 
+    @__import__("unittest.mock", fromlist=["patch"]).patch("multi_accounts.active", new=lambda: "")
+    @__import__("unittest.mock", fromlist=["patch"]).patch("multi_accounts.selected", new=lambda *args, **kwargs: None)
     def test_actual_publish_keeps_social_failures_after_youtube_success(self):
         import series
         with patch.object(quota, 'can_spend', return_value=True), patch.object(series.P, 'upload_to_youtube', side_effect=['yt-long','yt-short']), patch.object(series.publishers, 'cross_post_long', return_value={'facebook_long':{'ok':False,'detail':'denied'}}), patch.object(series.publishers, 'cross_post', return_value={'instagram':{'ok':False,'detail':'denied'}}):
