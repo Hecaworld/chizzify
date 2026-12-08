@@ -1,5 +1,22 @@
 # Chizzify AI v1.7
 
+## Chizzify AI v1.7.0
+
+**Multi-Account Standalone Edition**
+
+Includes multi-account publishing, secure publication
+recovery, duplicate protection and improved video rendering.
+
+Runs locally without mandatory web hosting or cloud storage.
+
+Validated with 476 automated tests.
+
+See [Release Notes](RELEASE_NOTES.md) for installation
+validation, known limitations and release details.
+
+**Known issue:** Instagram direct uploads may intermittently
+fail. YouTube and Facebook can continue independently.
+
 AI-assisted video creation, automation and social media publishing.
 
 Developed by HecaWorld unLTD Inc., Canada — https://hecaworld.com

@@ -1,5 +1,17 @@
 # Changelog
 
+## Chizzify AI v1.7.0
+
+- Added multi-account publishing and local account profiles.
+- Added secure Recovery Center and recovery CLI.
+- Added durable checkpoints and duplicate protection.
+- Added controlled publication and reconciliation.
+- Hardened Instagram upload validation.
+- Improved audio and MP4 rendering compatibility.
+- Passed 476 automated regression tests.
+- Documented intermittent Instagram upload failures.
+- Preserved standalone operation without mandatory hosting.
+
 ## 1.7 — 2026-12-07 (source snapshot; release pending)
 - Multi-account profiles, activation controls and bulk removal confirmation.
 - Meta credential persistence and revised account interface.

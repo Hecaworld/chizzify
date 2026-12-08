@@ -1,5 +1,109 @@
 # Chizzify AI — Release notes
 
+## Chizzify AI v1.7.0
+
+### Multi-Account Standalone Edition
+
+Chizzify AI is a standalone AI-assisted video creation,
+scheduling and social media publishing application.
+
+No HecaWorld web hosting, external media hosting server,
+or mandatory cloud storage is required.
+
+Users clone the repository, install the dependencies,
+configure their own API credentials and connect their
+supported social media accounts locally.
+
+### Release highlights
+
+- Multiple YouTube, Facebook and Instagram destinations.
+- Independent destination enable and disable controls.
+- Persistent local account profiles.
+- Local browser-based configuration dashboard.
+- Secure Recovery Center for publication inspection,
+  controlled recovery and reconciliation.
+- Duplicate publication protection.
+- Durable publication checkpoints and concurrency locks.
+- Explicit approval before controlled recovery publication.
+- Improved Instagram upload response validation.
+- Restricted upload endpoints and redirect protection.
+- Improved video rendering compatibility.
+- AAC LC audio at 48 kHz with stereo output.
+- MP4 fast-start optimization.
+- Portrait and landscape rendering regression coverage.
+- Existing scheduling and automated generation workflows.
+
+### Release validation
+
+- 453 Python automated tests passed.
+- 23 browser automated tests passed.
+- 476 automated tests passed in total.
+- Dependency and source compilation checks passed.
+- Clean installation validated on Linux Mint.
+- Live video generation and playback validated.
+- Live YouTube and Facebook publishing validated.
+- Instagram publishing has succeeded in previous tests,
+  but intermittent upload failures remain unresolved.
+
+### Known limitations
+
+Instagram direct binary uploads may intermittently return
+HTTP 400 with ProcessingFailedError, including for videos
+that pass local encoding and playback validation.
+
+This release does not claim to resolve that remote upload
+failure. The underlying cause remains unconfirmed.
+
+Failed or ambiguous publication attempts must be inspected
+before recovery. Do not delete recovery records or blindly
+repeat uploads, as this may result in duplicate publication.
+
+Users can disable Instagram destinations while continuing
+to use other configured platforms.
+
+The Recovery Center does not guarantee that a failed
+remote upload can be recovered.
+
+Windows and macOS installation and scheduling support
+have not been independently validated on native systems.
+
+Platform API access remains subject to provider permissions,
+OAuth configuration, account eligibility, quotas and policies.
+
+### Security and local data
+
+Never commit real API credentials, OAuth tokens,
+local account profiles, generated videos, recovery records,
+diagnostic records or private configuration files.
+
+Configure credentials locally using the supplied setup tools
+and environment template.
+
+The release passed preliminary credential-pattern and
+protected-file checks. These checks are not a comprehensive
+independent security audit.
+
+### Updating an existing installation
+
+Back up local configuration and account data before updating.
+
+Preserve the existing environment file, local account store,
+publication recovery records and generated media.
+
+Do not replace an existing installation with a fresh clone
+without first preserving its local configuration.
+
+Follow the repository installation and update instructions.
+
+### Distribution
+
+Chizzify AI is distributed through its GitHub repository.
+Repository access is required while the repository is private.
+
+Third-party dependencies and media assets remain subject
+to their respective licenses. No new software license
+is granted by these release notes.
+
 ## v1.7 — Multi-account standalone edition (December 7, 2026)
 
 Source uploaded to the private GitHub repository; formal release pending.
