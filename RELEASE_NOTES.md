@@ -98,11 +98,10 @@ Follow the repository installation and update instructions.
 ### Distribution
 
 Chizzify AI is distributed through its GitHub repository.
-Repository access is required while the repository is private.
+Public distribution is governed by the HecaWorld Proprietary Software License.
 
 Third-party dependencies and media assets remain subject
-to their respective licenses. No new software license
-is granted by these release notes.
+to their respective licenses. See LICENSE for the applicable proprietary software terms.
 
 ## v1.7 — Multi-account standalone edition (December 7, 2026)
 

@@ -132,3 +132,29 @@ Version-aware updates, rollback, publishing analytics and broader platform valid
 ## Ownership
 
 Copyright (c) 2026 HecaWorld unLTD Inc. Third-party components retain their respective licenses. Distribution terms remain subject to the owner’s approval.
+
+## Software License
+
+Copyright © 2026 HecaWorld unLTD Inc., Canada.
+All rights reserved.
+
+Chizzify AI is publicly distributed under the
+[HecaWorld Proprietary Software License v1.0](LICENSE).
+
+The source code is available for inspection and authorized
+use. Chizzify AI is source-available proprietary software,
+not open-source software.
+
+Personal, educational and internal business use are
+permitted without software licensing fees. Users may
+monetize their generated content, subject to applicable
+third-party rights and platform terms.
+
+Redistribution, white-label deployment and hosted
+commercial software services require written permission
+from HecaWorld.
+
+Third-party components retain their respective licenses.
+
+Commercial licensing and permissions:
+https://hecaworld.com
