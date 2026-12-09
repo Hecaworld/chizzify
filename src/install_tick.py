@@ -134,6 +134,12 @@ def query(system, name):
         r = command(['systemctl', '--user', 'is-active', name + '.timer'], False)
         return {'active': r.returncode == 0, 'detail': r.stdout.strip() or r.stderr.strip()}
     if system == 'Darwin':
+        if mac_boot_present(name):
+            boot = mac_boot_status(name)
+            return {
+                'active': boot.get('startup_enabled') is True,
+                'detail': boot['startup_detail']
+            }
         r = command(['launchctl', 'print', f'gui/{os.getuid()}/{name}'], False)
         return {'active': r.returncode == 0, 'detail': 'Loaded' if r.returncode == 0 else 'Not loaded'}
     r = command(['schtasks', '/Query', '/TN', name, '/XML'], False)
@@ -142,7 +148,121 @@ def query(system, name):
 
 
 
+def mac_boot_path(name):
+    return Path("/Library/LaunchDaemons") / (
+        macos_startup.daemon_label(name) + ".plist"
+    )
+
+
+def mac_boot_present(name):
+    return os.path.lexists(mac_boot_path(name))
+
+
+def verify_mac_boot(name):
+    """Verify an administrator-installed, non-root daemon."""
+    import stat
+
+    path = mac_boot_path(name)
+    info = path.lstat()
+
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != 0
+        or info.st_gid != 0
+        or info.st_mode & 0o022
+    ):
+        raise ValueError("Unsafe LaunchDaemon ownership or permissions.")
+
+    username, uid, home = mac_boot_identity()
+
+    return macos_startup.verify_daemon(
+        path.read_bytes(), name, sys.executable,
+        SCHEDULER, ROOT, username, uid, home
+    )
+
+
+def mac_boot_status(name):
+    result = {
+        "startup_enabled": None,
+        "before_login": None,
+        "linger": None,
+        "startup_mode": "unverified",
+        "startup_detail": "LaunchDaemon verification required."
+    }
+
+    try:
+        verified = verify_mac_boot(name)
+        label = verified["label"]
+
+        loaded = command(
+            ["launchctl", "print", "system/" + label],
+            False
+        )
+
+        overrides = command(
+            ["launchctl", "print-disabled", "system"],
+            False
+        )
+
+        if overrides.returncode != 0:
+            return result
+
+        disabled = False
+
+        for line in overrides.stdout.splitlines():
+            key, sep, value = line.strip().partition("=>")
+            if sep and key.strip().strip('"') == label:
+                value = value.strip().rstrip(";").lower()
+                if value not in ("true", "false",
+                                 "enabled", "disabled"):
+                    return result
+                disabled = value in ("true", "disabled")
+
+        if disabled:
+            result.update(
+                startup_enabled=False,
+                before_login=False,
+                startup_mode="disabled",
+                startup_detail="System LaunchDaemon is disabled."
+            )
+        elif loaded.returncode == 0:
+            agent = mac_login_startup_status(name)
+
+            if agent.get("startup_enabled") is not False:
+                result["startup_detail"] = (
+                    "Disable the login LaunchAgent before "
+                    "resuming boot scheduling."
+                )
+                return result
+
+            result.update(
+                startup_enabled=True,
+                before_login=True,
+                startup_mode="boot",
+                startup_detail=(
+                    "System LaunchDaemon configured and loaded. "
+                    "Runs under the installation user."
+                )
+            )
+        else:
+            result["startup_detail"] = (
+                "LaunchDaemon exists but loading is not verified."
+            )
+
+    except (OSError, ValueError, RuntimeError,
+            subprocess.TimeoutExpired):
+        pass
+
+    return result
+
+
 def mac_startup_status(name):
+    if mac_boot_present(name):
+        return mac_boot_status(name)
+    return mac_login_startup_status(name)
+
+
+def mac_login_startup_status(name):
     """Inspect the user LaunchAgent without modifying it."""
     result = {
         'startup_enabled': None,
@@ -570,6 +690,11 @@ def install():
             raise RuntimeError('The owned timer is not active. Remove this folder’s timer, then install it again.')
         return dict(result, name=name, message='This folder’s timer is already installed.')
     paths = target_paths(SYSTEM, name)
+    if SYSTEM == 'Darwin' and mac_boot_present(name):
+        raise ValueError(
+            "A system LaunchDaemon already uses this name. "
+            "Choose another suffix."
+        )
     if any(os.path.lexists(p) for p in paths):
         raise ValueError('That timer name already exists. Choose another suffix; nothing was changed.')
     if SYSTEM == 'Windows':
@@ -659,6 +784,11 @@ def remove():
     if SYSTEM == 'Linux':
         command(['systemctl', '--user', 'disable', '--now', name + '.timer'])
     elif SYSTEM == 'Darwin':
+        if mac_boot_present(name):
+            raise RuntimeError(
+                "Remove the system LaunchDaemon through macOS "
+                "administrator controls first. Scheduling is suspended."
+            )
         # bootout is only needed if the owned agent is loaded.
         if query(SYSTEM, name)['active']:
             command(['launchctl', 'bootout', f'gui/{os.getuid()}/{name}'])
@@ -836,7 +966,42 @@ import startup_state
 
 
 def configure_mac_startup(enabled, name):
-    """Manage automatic startup at macOS user login."""
+    """Manage macOS login or authorized boot scheduling."""
+    if mac_boot_present(name):
+        startup_state.pause()
+        verify_mac_boot(name)
+
+        if enabled:
+            result = status()
+
+            if not (
+                result.get("owned")
+                and result.get("active")
+                and result.get("before_login") is True
+            ):
+                raise RuntimeError(
+                    "Authorize and enable the system LaunchDaemon "
+                    "and disable the login agent first."
+                )
+
+            startup_state.resume()
+            result["scheduling_paused"] = False
+            result["message"] = (
+                "Verified macOS boot configuration. "
+                "Automatic scheduling resumed."
+            )
+        else:
+            result = status()
+            result["scheduling_paused"] = True
+            result["message"] = (
+                "Automatic scheduling suspended. "
+                "The system LaunchDaemon remains registered. "
+                "Administrator authorization is required "
+                "to disable or remove the OS service."
+            )
+
+        return result
+
     path = verify_mac_agent(name)
     domain = f'gui/{os.getuid()}'
     target = domain + '/' + name

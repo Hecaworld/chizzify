@@ -1,3 +1,42 @@
+## v1.7.3 - Cross-Platform Automatic Startup
+
+### Features
+
+- Automatic scheduling on Linux, macOS and Windows.
+- Linux boot startup through systemd user lingering.
+- Windows login startup and native boot authorization.
+- macOS login startup and administrator-authorized
+  LaunchDaemon integration.
+- Unified startup controls and scheduling suspension.
+- Installation ownership verification.
+- Verified legacy scheduler adoption.
+- Protection against overlapping scheduled runs.
+- Cross-platform startup configuration tests.
+- Native authorization instructions in STARTUP.md.
+
+### Validation
+
+- 606 Python regression tests passed.
+- 23 browser regression tests passed.
+- Selected startup tests passed on Linux, macOS
+  and Windows through GitHub Actions.
+
+### Known limitations
+
+- Native Windows and macOS reboot testing remains pending.
+- Before-login operation requires native OS authorization.
+- macOS system daemon installation and removal require
+  administrator intervention.
+- Suspending scheduling does not unregister a macOS
+  system LaunchDaemon.
+- Existing browser tests do not specifically exercise
+  the new native boot authorization workflow.
+- Instagram publishing may experience intermittent
+  remote processing failures.
+
+No external hosting is required.
+Chizzify does not collect operating-system passwords.
+
 # Chizzify AI — Release notes
 
 ## Chizzify AI v1.7.2 - Automatic Startup Update

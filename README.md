@@ -215,3 +215,7 @@ The computer must be powered on, awake and online.
 Explicit pre-login startup controls support Linux only.
 Windows and macOS retain their existing scheduling
 mechanisms, which have not been natively validated.
+
+## Cross-platform startup guide
+
+See [STARTUP.md](STARTUP.md) for Linux, macOS and Windows automatic startup and native boot authorization.

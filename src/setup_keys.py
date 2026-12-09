@@ -590,7 +590,7 @@ def api_onboarding(_body):
         {"title": "Save appearance and sound", "ok": os.path.isfile(os.path.join(ROOT, "look.json")), "tab": "look", "detail": "Choose captions, font and audio levels, preview, then save."},
         {"title": "Generate and watch a first video", "ok": generated, "tab": "create", "detail": "Choose your niche and direction. Leave Upload unticked for a local cloud-generated test, then watch it."},
         {"title": "Make a YouTube test upload", "ok": uploaded, "tab": "create", "detail": "Choose YouTube only and private for the first upload. Confirm it in the intended channel. The checklist records API success, not a human playback review."},
-        {"title": "Save schedule and start this folder’s timer", "ok": os.path.isfile(store.SCHEDULE_FILE) and any(sched[k]["enabled"] for k in ("series","parenting","trends","discover")) and timer["active"], "tab": "schedule", "detail": "Set local posting times, save, choose a unique suffix and install/start the timer. On Linux, enable boot startup to run before login. Due jobs can run immediately."},
+        {"title": "Save schedule and start this folder’s timer", "ok": os.path.isfile(store.SCHEDULE_FILE) and any(sched[k]["enabled"] for k in ("series","parenting","trends","discover")) and timer["active"], "tab": "schedule", "detail": "Set local posting times, save, choose a unique suffix and install/start the timer. Automatic startup is available on Linux, macOS and Windows. Before-login operation requires native OS authorization. See STARTUP.md for instructions. Due jobs can run immediately."},
     ]
     return {"ok": True, "steps": steps, "complete": all(s["ok"] for s in steps), "installer_url": installer_url(), "configured": configured}
 
