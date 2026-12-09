@@ -345,7 +345,7 @@ def register_windows_task(name):
         "[Convert]::FromBase64String('" + name64 + "')); "
         "$service = New-Object -ComObject Schedule.Service; "
         "$service.Connect(); "
-        "$folder = $service.GetFolder('\\\\'); "
+        "$folder = $service.GetFolder('\\'); "
         "$null = $folder.RegisterTask("
         "$name, $xml, 2, $null, $null, 3, $null); "
     )
@@ -1046,7 +1046,7 @@ def export_windows_boot_task():
     try:
         with os.fdopen(fd, 'w', encoding='utf-16') as f:
             f.write(
-                '<?xml version="1.0" encoding="UTF-16"?>\\n'
+                '<?xml version="1.0" encoding="UTF-16"?>\n'
             )
             f.write(definition)
 

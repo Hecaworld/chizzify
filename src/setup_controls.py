@@ -71,7 +71,7 @@ def worker(action):
             )
 
             result = exporter()
-            output = result['message'] + '\\n' + result['path']
+            output = result['message'] + '\n' + result['path']
             ok = True
 
         elif action in ('enable-boot', 'disable-boot'):
