@@ -132,3 +132,14 @@ dist/
 
 # Isolated installation test environment
 .test-home/
+
+# Local automatic startup configuration
+/.scheduler-paused
+/.scheduler-pause-*
+/timer.json
+/timer.json.tmp
+/.scheduler-paused.lock
+/.startup-control.lock\n/runtime/startup/\n
+# Cross-platform startup runtime files
+/.startup-control.lock
+/runtime/startup/

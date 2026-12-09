@@ -1971,6 +1971,8 @@ details.block>summary{font:600 1.15rem var(--serif);color:var(--ink)}
             <p id="startup-ownership" class="hint"></p>
             <p id="startup-mode" class="hint"></p>
             <p id="startup-detail" class="hint"></p>
+            <p id="startup-suspension" class="hint"></p>
+            <p id="startup-platform-guide" class="hint"></p>
 
             <div class="actions">
               <button class="btn" type="button"
@@ -1981,6 +1983,16 @@ details.block>summary{font:600 1.15rem var(--serif);color:var(--ink)}
               <button class="btn ghost" type="button"
                 id="timer-disable-boot" disabled>
                 Disable startup
+              </button>
+
+              <button class="btn ghost" type="button"
+                id="timer-export-windows-boot" hidden disabled>
+                Prepare Windows boot startup
+              </button>
+
+              <button class="btn ghost" type="button"
+                id="timer-export-macos-boot" hidden disabled>
+                Prepare macOS boot startup
               </button>
 
               <button class="btn ghost" type="button"
@@ -2901,11 +2913,15 @@ let timerPoll = null, savedTimer = null, timerWatch = "", timerBusy = null;
 const TIMER_TITLES = {
       "enable-boot": "Enabling automatic startup...",
       "disable-boot": "Disabling automatic startup...",
+      "export-windows-boot": "Preparing Windows boot configuration...",
+      "export-macos-boot": "Preparing macOS boot configuration...",
       install: "Installing the timer\u2026", check: "Checking the timer\u2026", doctor: "Checking the installation\u2026", tick: "Checking the saved schedule\u2026", remove: "Removing the timer\u2026"};
 const timerButtons = [
       "timer-save", "timer-install", "timer-check",
       "timer-doctor", "timer-tick", "timer-remove",
       "timer-enable-boot", "timer-disable-boot",
+      "timer-export-windows-boot",
+      "timer-export-macos-boot",
       "startup-refresh"
     ];
 function timerDirty() {
@@ -2952,21 +2968,59 @@ async function loadTimer() {
   $("startup-detail").textContent =
     t.startup_detail || "Startup information unavailable.";
 
+  const isLinux = t.detected_os === "Linux";
+  const isMac = t.detected_os === "Darwin";
+  const isWindows = t.detected_os === "Windows";
+
   const canManageBoot =
     a.state !== "running" &&
-    t.detected_os === "Linux" &&
+    (isLinux || isMac || isWindows) &&
     t.owned === true &&
     !timerDirty();
 
+  const startupReady =
+    t.startup_enabled === true &&
+    t.active === true &&
+    t.scheduling_paused !== true &&
+    (!isLinux || t.before_login === true);
+
+  $("timer-enable-boot").textContent =
+    isLinux ? "Enable boot startup" :
+    "Enable automatic startup";
+
   $("timer-enable-boot").disabled =
-    !canManageBoot ||
-    (t.startup_enabled === true &&
-     t.before_login === true &&
-     t.active === true);
+    !canManageBoot || startupReady;
 
   $("timer-disable-boot").disabled =
     !canManageBoot ||
-    (t.startup_enabled === false && !t.active);
+    (t.startup_enabled === false &&
+     t.scheduling_paused === true);
+
+  $("startup-suspension").textContent =
+    t.scheduling_paused === true ?
+    "Scheduled jobs: Suspended. Saved schedules are preserved." :
+    "Scheduled jobs: Not suspended.";
+
+  $("timer-export-windows-boot").hidden = !isWindows;
+  $("timer-export-macos-boot").hidden = !isMac;
+
+  $("timer-export-windows-boot").disabled =
+    !canManageBoot || !isWindows ||
+    t.before_login === true;
+
+  $("timer-export-macos-boot").disabled =
+    !canManageBoot || !isMac ||
+    t.before_login === true;
+
+  $("startup-platform-guide").textContent =
+    isLinux ?
+    "Linux supports startup before login through systemd user lingering." :
+    isMac ?
+    "macOS supports login startup. Before-login startup requires separate administrator authorization and verification." :
+    isWindows ?
+    "Windows supports login startup. Before-login startup requires native Task Scheduler authorization." :
+    "Automatic startup is unavailable on this operating system.";
+
 
   $("timer-os").disabled = $("timer-suffix").disabled = a.state === "running";
   if (a.state === "done" && timerWatch) {          // an action started from this page has finished: tell the person in a modal
@@ -2986,7 +3040,8 @@ $("timer-save").onclick = () => run($("timer-save"), $("timer-error"), async () 
 });
 [
   "install", "check", "doctor", "tick", "remove",
-  "enable-boot", "disable-boot"
+  "enable-boot", "disable-boot",
+  "export-windows-boot", "export-macos-boot"
 ].forEach((action) => {
   $("timer-" + action).onclick = () => run($("timer-" + action), $("timer-error"), async () => {
     if (timerDirty()) throw new Error("Save timer settings first. The selected OS must match this computer.");
@@ -2994,10 +3049,27 @@ $("timer-save").onclick = () => run($("timer-save"), $("timer-error"), async () 
     if (action === "tick" && !await confirmModal("Check the saved schedule now? Due jobs may generate and upload videos to your configured accounts.")) return;
 
     if (action === "enable-boot") {
-      if (!await confirmModal(
+      const linux = savedTimer.detected_os === "Linux";
+
+      const message = linux ?
         "Enable Chizzify startup before login? " +
-        "This may enable user lingering for your OS account. " +
+        "This may enable user lingering for your OS account. " :
+        "Enable the configured automatic startup mode for this installation? ";
+
+      if (!await confirmModal(
+        message +
         "Due saved jobs may generate and publish videos."
+      )) return;
+    }
+
+    if (
+      action === "export-windows-boot" ||
+      action === "export-macos-boot"
+    ) {
+      if (!await confirmModal(
+        "Prepare a boot startup configuration for this installation? " +
+        "This exports a local configuration file only. " +
+        "Native operating system authorization is required before activation."
       )) return;
     }
 

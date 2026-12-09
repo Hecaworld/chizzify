@@ -19,6 +19,7 @@ import envload
 envload.init()
 import quota
 import store
+import startup_state
 
 ROOT, SRC = store.ROOT, os.path.dirname(os.path.abspath(__file__))
 JOB_TIMEOUT_SECONDS = 4 * 3600
@@ -97,33 +98,82 @@ def run_job(job: str, sched: dict, log_name: str | None = None) -> tuple[str, st
 
 
 def tick(now: datetime.datetime | None = None, runner=run_job) -> list[str]:
-    """Runs due jobs one after another. Returns lines describing what happened."""
-    now = now or datetime.datetime.now()
-    sched, state = store.load_schedule(), store.load_scheduler_state()
-    state["last_tick"] = now.isoformat(timespec="seconds")
-    store.save_scheduler_state(state)
-    due, missed = due_slots(sched, state, now)
-    notes = []
-    for at, job, hhmm in missed:
-        state["ran"].setdefault(job, {})[hhmm] = {"at": now.isoformat(timespec="seconds"), "status": "missed",
-                                                  "detail": "too late to catch up"}
-        notes.append(f"{job} {hhmm}: missed (older than the catch-up window)")
-    if missed:
-        store.save_scheduler_state(state)
-    if not due:
-        return notes
+    """Run due jobs with serialized state and job admission."""
+
+    if startup_state.is_paused():
+        return ["Automatic scheduling is suspended. Saved schedules remain unchanged."]
+
     if not store.acquire_run_lock("scheduler"):
-        return notes + ["Another run is still in progress; trying again at the next tick."]
+        return ["Another run is still in progress; trying again at the next tick."]
+
+    notes = []
+
     try:
-        for at, job, hhmm in due:
-            state["ran"].setdefault(job, {})[hhmm] = {"at": datetime.datetime.now().isoformat(timespec="seconds"), "status": "running"}
-            store.save_scheduler_state(state)                       # marked first, so a crash cannot loop forever
-            status, detail = runner(job, sched)
-            state["ran"][job][hhmm].update(status=status, detail=detail)
+        if startup_state.is_paused():
+            return ["Automatic scheduling is suspended."]
+
+        now = now or datetime.datetime.now()
+        sched = store.load_schedule()
+        state = store.load_scheduler_state()
+
+        state["last_tick"] = now.isoformat(timespec="seconds")
+        store.save_scheduler_state(state)
+
+        due, missed = due_slots(sched, state, now)
+
+        for at, job, hhmm in missed:
+            state["ran"].setdefault(job, {})[hhmm] = {
+                "at": now.isoformat(timespec="seconds"),
+                "status": "missed",
+                "detail": "too late to catch up"
+            }
+
+            notes.append(
+                f"{job} {hhmm}: missed (older than the catch-up window)"
+            )
+
+        if missed:
             store.save_scheduler_state(state)
-            notes.append(f"{job} {hhmm}: {status}" + (f" ({detail})" if detail else ""))
+
+        for at, job, hhmm in due:
+
+            with startup_state.admission_lock():
+
+                if startup_state.is_paused():
+                    notes.append(
+                        "Automatic scheduling suspended. "
+                        "Remaining jobs were not started."
+                    )
+                    break
+
+                state["ran"].setdefault(job, {})[hhmm] = {
+                    "at": datetime.datetime.now().isoformat(
+                        timespec="seconds"
+                    ),
+                    "status": "running"
+                }
+
+                store.save_scheduler_state(state)
+
+            # The job is now admitted. Do not hold the
+            # admission lock during generation or publishing.
+            status, detail = runner(job, sched)
+
+            state["ran"][job][hhmm].update(
+                status=status,
+                detail=detail
+            )
+
+            store.save_scheduler_state(state)
+
+            notes.append(
+                f"{job} {hhmm}: {status}"
+                + (f" ({detail})" if detail else "")
+            )
+
     finally:
         store.release_run_lock()
+
     return notes
 
 

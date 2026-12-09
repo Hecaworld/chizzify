@@ -29,15 +29,26 @@ def start(action, system):
         raise ValueError('Choose the detected operating system. This page controls only this computer.')
     allowed = {
         'install', 'remove', 'check', 'doctor', 'tick',
-        'enable-boot', 'disable-boot'
+        'enable-boot', 'disable-boot',
+        'export-windows-boot', 'export-macos-boot'
     }
     if action not in allowed:
         raise ValueError('Unknown setup action.')
     if action in ('enable-boot', 'disable-boot'):
-        if system != 'Linux':
+        if system not in ('Linux', 'Darwin', 'Windows'):
             raise ValueError(
-                'Explicit boot startup controls currently support Linux only.'
+                'Automatic startup is unsupported on this OS.'
             )
+
+    if action == 'export-windows-boot' and system != 'Windows':
+        raise ValueError(
+            'Windows boot authorization requires Windows.'
+        )
+
+    if action == 'export-macos-boot' and system != 'Darwin':
+        raise ValueError(
+            'macOS boot authorization requires macOS.'
+        )
 
     with LOCK:
         if STATE['state'] == 'running':
@@ -50,7 +61,20 @@ def start(action, system):
 def worker(action):
     ok, output = False, ''
     try:
-        if action in ('enable-boot', 'disable-boot'):
+        if action in (
+            'export-windows-boot', 'export-macos-boot'
+        ):
+            exporter = (
+                install_tick.export_windows_boot_task
+                if action == 'export-windows-boot'
+                else install_tick.export_mac_boot_task
+            )
+
+            result = exporter()
+            output = result['message'] + '\\n' + result['path']
+            ok = True
+
+        elif action in ('enable-boot', 'disable-boot'):
             result = install_tick.configure_boot(
                 action == 'enable-boot'
             )

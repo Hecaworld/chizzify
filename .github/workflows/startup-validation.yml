@@ -1,0 +1,45 @@
+name: Cross-platform startup validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  startup-validation:
+    name: Startup validation - ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate Python syntax
+        run: python -m compileall -q src tests
+
+      - name: Validate Windows task definitions
+        run: python -m unittest discover -s tests -p test_windows_startup.py -v
+
+      - name: Validate scheduling suspension
+        run: python -m unittest discover -s tests -p test_scheduler_suspension.py -v
+
+      - name: Validate macOS boot definitions
+        if: runner.os != 'Windows'
+        run: python -m unittest discover -s tests -p test_macos_boot_startup.py -v

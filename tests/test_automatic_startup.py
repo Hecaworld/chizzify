@@ -13,9 +13,25 @@ import install_tick as t
 import setup_controls as c
 
 
+import tempfile
+from pathlib import Path
+
+
 class AutomaticStartupTests(unittest.TestCase):
 
     def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+
+        marker_patch = patch.object(
+            t.startup_state,
+            "MARKER",
+            Path(temp.name) / ".scheduler-paused"
+        )
+
+        marker_patch.start()
+        self.addCleanup(marker_patch.stop)
+
         self.data = {
             "suffix": "startup-test",
             "os": "Linux",
@@ -32,6 +48,12 @@ class AutomaticStartupTests(unittest.TestCase):
 
         self.addCleanup(self.system.stop)
         self.addCleanup(self.config.stop)
+
+        verification = patch.object(
+            t, "verify_linux_timer", return_value=True
+        )
+        self.verify_linux = verification.start()
+        self.addCleanup(verification.stop)
 
     def test_foreign_installation_protected(self):
         for enabled in (True, False):
@@ -180,6 +202,46 @@ class AutomaticStartupTests(unittest.TestCase):
 
             self.assertEqual(cmd.call_count, 1)
 
+    def test_native_verification_failure_blocks_enable(self):
+        self.verify_linux.side_effect = ValueError(
+            "Native configuration mismatch"
+        )
+
+        with patch.object(
+            t, "timer_ownership", return_value="owned"
+        ), patch.object(t, "command") as cmd:
+
+            with self.assertRaisesRegex(
+                ValueError, "Native configuration mismatch"
+            ):
+                t.configure_boot(True)
+
+            cmd.assert_not_called()
+
+        self.verify_linux.assert_called_once_with(
+            "chizzify-tick_startup-test"
+        )
+
+    def test_native_verification_failure_blocks_disable(self):
+        self.verify_linux.side_effect = ValueError(
+            "Native configuration mismatch"
+        )
+
+        with patch.object(
+            t, "timer_ownership", return_value="owned"
+        ), patch.object(t, "command") as cmd:
+
+            with self.assertRaisesRegex(
+                ValueError, "Native configuration mismatch"
+            ):
+                t.configure_boot(False)
+
+            cmd.assert_not_called()
+
+        self.verify_linux.assert_called_once_with(
+            "chizzify-tick_startup-test"
+        )
+
     def test_foreign_timer_status(self):
         with patch.object(
             t, "timer_ownership",
@@ -212,7 +274,7 @@ class AutomaticStartupTests(unittest.TestCase):
             )
 
     def test_unsupported_operating_systems(self):
-        for system in ("Darwin", "Windows"):
+        for system in ("FreeBSD"):
             with self.subTest(system=system):
                 with patch.object(
                     t, "SYSTEM", system

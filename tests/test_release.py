@@ -33,6 +33,14 @@ class TimerTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = self.tmp.name
         self.stack = contextlib.ExitStack(); self.addCleanup(self.stack.close)
+
+        self.stack.enter_context(
+            patch.object(
+                timer.startup_state,
+                'MARKER',
+                Path(self.root) / '.scheduler-paused'
+            )
+        )
         for key, value in [('ROOT', self.root), ('CONFIG', self.root + '/timer.json'), ('SCHEDULER', self.root + '/src/scheduler.py')]:
             self.stack.enter_context(patch.object(timer, key, value))
         self.stack.enter_context(patch.object(timer, 'registry_path', side_effect=lambda system, name: self.root + '/registry/' + name + '.json'))
@@ -92,17 +100,147 @@ class TimerTests(unittest.TestCase):
 
     def test_install_and_remove_only_selected_name(self):
         for system in ('Linux', 'Darwin', 'Windows'):
-            with self.subTest(system=system), patch.object(timer, 'SYSTEM', system), patch.object(timer, 'command', return_value=self.result(1)) as cmd, patch.object(timer, 'query', side_effect=([{'active': False, 'detail': 'absent'}, {'active': True, 'detail': 'active'}, {'active': True, 'detail': 'active'}] if system == 'Darwin' else [{'active': True, 'detail': 'active'}, {'active': True, 'detail': 'active'}])):
+            with self.subTest(system=system), contextlib.ExitStack() as stack:
+                stack.enter_context(
+                    patch.object(timer, 'SYSTEM', system)
+                )
+
                 suffix = '1.5_' + system
-                timer.write_config({'suffix': suffix, 'os': system, 'installed': None})
+                name = timer.names(suffix)[system]
+
+                timer.write_config({
+                    'suffix': suffix,
+                    'os': system,
+                    'installed': None
+                })
+
+                observations = (
+                    [
+                        {'active': False, 'detail': 'absent'},
+                        {'active': True, 'detail': 'active'},
+                        {'active': True, 'detail': 'active'}
+                    ]
+                    if system == 'Darwin'
+                    else [
+                        {'active': True, 'detail': 'active'},
+                        {'active': True, 'detail': 'active'}
+                    ]
+                )
+
+                stack.enter_context(
+                    patch.object(
+                        timer, 'query',
+                        side_effect=observations
+                    )
+                )
+
+                def native_command(args, check=True):
+                    if (
+                        system == 'Linux'
+                        and '--property=FragmentPath' in args
+                    ):
+                        unit = args[3]
+                        return self.result(
+                            0, str(Path(self.root) / unit)
+                        )
+
+                    if (
+                        system == 'Linux'
+                        and '--property=DropInPaths' in args
+                    ):
+                        return self.result(0, '')
+
+                    if (
+                        system == 'Windows'
+                        and '/Query' in args
+                    ):
+                        return self.result(1, '', 'Absent')
+
+                    return self.result(0)
+
+                cmd = stack.enter_context(
+                    patch.object(
+                        timer, 'command',
+                        side_effect=native_command
+                    )
+                )
+
+                registration = None
+
+                if system == 'Windows':
+                    registration = stack.enter_context(
+                        patch.object(
+                            timer, 'register_windows_task'
+                        )
+                    )
+
+                    stack.enter_context(
+                        patch.object(
+                            timer, 'verify_windows_task',
+                            return_value={
+                                'startup_enabled': True,
+                                'startup_mode': 'login',
+                                'before_login': False
+                            }
+                        )
+                    )
+
+                if system in ('Linux', 'Darwin'):
+                    stack.enter_context(
+                        patch.object(
+                            timer.os, 'getuid',
+                            return_value=(
+                                os.stat(self.root).st_uid
+                            ),
+                            create=True
+                        )
+                    )
+
                 timer.install()
-                created_calls = [call.args[0] for call in cmd.call_args_list]
-                self.assertFalse(any('/F' in args for args in created_calls))
+
+                self.assertEqual(
+                    timer.config()['installed']['name'],
+                    name
+                )
+
+                if registration is not None:
+                    registration.assert_called_once_with(name)
+
+                created_calls = [
+                    call.args[0]
+                    for call in cmd.call_args_list
+                ]
+
+                self.assertFalse(
+                    any('/F' in args for args in created_calls)
+                )
+
+                if system == 'Linux':
+                    for filename in timer.target_paths(system, name):
+                        self.assertEqual(
+                            os.stat(filename).st_mode & 0o022,
+                            0
+                        )
+
                 timer.remove()
-                self.assertIsNone(timer.config()['installed'])
+
+                self.assertIsNone(
+                    timer.config()['installed']
+                )
+
+                self.assertTrue(
+                    timer.startup_state.is_paused()
+                )
+
                 commands = str(cmd.call_args_list)
-                self.assertNotIn('chizzify-trends.timer', commands)
-                self.assertNotIn('setup_schedule.py', commands)
+
+                self.assertNotIn(
+                    'chizzify-trends.timer', commands
+                )
+
+                self.assertNotIn(
+                    'setup_schedule.py', commands
+                )
 
     def test_failed_cli_returns_nonzero(self):
         with patch.object(sys, 'argv', ['install_tick.py']), patch.object(timer, 'install', side_effect=RuntimeError('denied')), contextlib.redirect_stderr(io.StringIO()):
