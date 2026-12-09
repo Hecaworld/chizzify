@@ -141,10 +141,20 @@ class AutomaticStartupTests(unittest.TestCase):
 
             self.assertTrue(result["startup_enabled"])
 
-            cmd.assert_called_once_with([
-                "systemctl", "--user", "enable", "--now",
-                "chizzify-tick_startup-test.timer"
-            ])
+            self.assertEqual(cmd.call_count, 2)
+
+            self.assertEqual(
+                cmd.call_args_list[0].args[0],
+                ["systemctl", "--user", "daemon-reload"]
+            )
+
+            self.assertEqual(
+                cmd.call_args_list[1].args[0],
+                [
+                    "systemctl", "--user", "enable", "--now",
+                    "chizzify-tick_startup-test.timer"
+                ]
+            )
 
     def test_disable_preserves_lingering(self):
         with patch.object(
@@ -218,8 +228,28 @@ class AutomaticStartupTests(unittest.TestCase):
 
             cmd.assert_not_called()
 
-        self.verify_linux.assert_called_once_with(
-            "chizzify-tick_startup-test"
+        self.assertEqual(
+            self.verify_linux.call_count, 2
+        )
+
+        self.assertEqual(
+            self.verify_linux.call_args_list[0].args,
+            ("chizzify-tick_startup-test",)
+        )
+
+        self.assertEqual(
+            self.verify_linux.call_args_list[0].kwargs,
+            {}
+        )
+
+        self.assertEqual(
+            self.verify_linux.call_args_list[1].args,
+            ("chizzify-tick_startup-test",)
+        )
+
+        self.assertEqual(
+            self.verify_linux.call_args_list[1].kwargs,
+            {"allow_legacy": True}
         )
 
     def test_native_verification_failure_blocks_disable(self):

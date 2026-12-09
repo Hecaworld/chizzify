@@ -88,7 +88,22 @@ def worker(action):
             output = result.get('message') or result.get('detail', '')
             if result.get('name'):
                 output = result['name'] + '\n' + output
-            ok = result.get('active', True) if action == 'check' else True
+            if action == 'check':
+                suspended = (
+                    result.get('owned') is True
+                    and result.get('installed') is True
+                    and result.get('scheduling_paused') is True
+                )
+
+                if suspended:
+                    output += (
+                        '\\nScheduling is suspended. '
+                        'Saved schedules are preserved.'
+                    )
+
+                ok = bool(result.get('active') or suspended)
+            else:
+                ok = True
         else:
             os.makedirs(os.path.join(ROOT, 'logs'), exist_ok=True)
             path = os.path.join(ROOT, 'logs', 'setup_' + action + '_' + uuid.uuid4().hex[:8] + '.log')

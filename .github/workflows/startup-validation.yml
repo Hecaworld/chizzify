@@ -43,3 +43,15 @@ jobs:
       - name: Validate macOS boot definitions
         if: runner.os != 'Windows'
         run: python -m unittest discover -s tests -p test_macos_boot_startup.py -v
+
+      - name: Native Linux systemd validation
+        if: runner.os == 'Linux'
+        run: |
+          systemd-analyze --version
+          python -m unittest discover -s tests -p test_native_systemd.py -v
+          python -m unittest discover -s tests -p test_linux_timer_repair.py -v
+
+      - name: Automatic startup and Studio status validation
+        run: |
+          python -m unittest discover -s tests -p test_automatic_startup.py -v
+          python -m unittest discover -s tests -p test_startup_studio_status.py -v

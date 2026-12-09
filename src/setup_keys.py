@@ -1955,7 +1955,7 @@ details.block>summary{font:600 1.15rem var(--serif);color:var(--ink)}
             <button class="btn ghost" id="timer-tick" type="button">Check saved schedule now</button>
             <button class="btn ghost" id="timer-remove" type="button">Remove this folder’s timer</button>
           </div>
-          <p class="hint">The computer must be awake and online. Windows and macOS use your signed-in session. Linux needs a working systemd user session. These buttons control this computer only; choosing another OS does not configure a remote computer. Initial Python and FFmpeg installation still happens outside this page.</p>
+          <p class="hint">The computer must be awake and online. Automatic startup is supported on Linux, Windows and macOS. Before-login startup requires native operating-system authorization. Linux uses systemd and user lingering. These buttons control this computer only; choosing another OS does not configure a remote computer. Initial Python and FFmpeg installation still happens outside this page.</p>
 
           <div style="margin:20px 0;padding:18px;border:1px solid var(--line);border-radius:14px">
             <h2>Automatic Startup</h2>
@@ -2933,7 +2933,10 @@ async function loadTimer() {
   savedTimer = t;
   $("timer-name").textContent = "Saved timer name: " + t.name + ". Detected OS: " + (t.detected_os === "Darwin" ? "macOS" : t.detected_os);
   $("timer-state").textContent = a.state === "running" ? "Working: " + a.action + ". You can keep this page open." :
-    (t.active ? "Timer is registered and active. " : "Timer is not active. ") + (a.state === "done" ? (a.ok ? "Last action succeeded." : "Last action failed. Read the details below.") : t.detail);
+    (t.owned && t.scheduling_paused ?
+      "Scheduling is suspended. " +
+      (t.active ? "Timer is active. " : "Timer is inactive. ") :
+      (t.active ? "Timer is registered and active. " : "Timer is not active. ")) + (a.state === "done" ? (a.ok ? "Last action succeeded." : "Last action failed. Read the details below.") : t.detail);
   $("timer-output").textContent = a.output || t.detail;
   timerButtons.forEach((id) => {
     $(id).disabled = a.state === "running";

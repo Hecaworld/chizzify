@@ -98,10 +98,22 @@ def unit_quote(path):
     return '"' + path.replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%') + '"'
 
 
+
+def unit_working_directory(path):
+    """Encode an absolute path for systemd WorkingDirectory."""
+    if not os.path.isabs(path):
+        raise ValueError("WorkingDirectory must be absolute.")
+    if any(ord(c) < 32 or ord(c) == 127 for c in path):
+        raise ValueError("Unsupported control character in installation path.")
+    if path != path.rstrip():
+        raise ValueError("Installation path has trailing whitespace.")
+    return path.replace('%', '%%')
+
+
 def linux_units(py, name=None):
     name = name or names(config()['suffix'])['Linux']
     service = ('[Unit]\nDescription=Chizzify scheduler\n\n[Service]\nType=oneshot\n'
-               f'WorkingDirectory={unit_quote(ROOT)}\nExecStart={unit_quote(py)} {unit_quote(SCHEDULER)} tick\n')
+               f'WorkingDirectory={unit_working_directory(ROOT)}\nExecStart={unit_quote(py)} {unit_quote(SCHEDULER)} tick\n')
     timer = (f'[Unit]\nDescription=Chizzify every {INTERVAL_MIN} minutes\n\n[Timer]\n'
              f'Unit={name}.service\nOnBootSec=2min\nOnUnitActiveSec={INTERVAL_MIN}min\n\n[Install]\nWantedBy=timers.target\n')
     return service, timer
@@ -1091,7 +1103,15 @@ def configure_boot(enabled):
     if SYSTEM == 'Windows':
         return configure_windows_startup(enabled, name)
 
-    verify_linux_timer(name)
+    repaired = False
+
+    try:
+        verify_linux_timer(name)
+    except ValueError:
+        if not enabled:
+            raise
+
+        repaired = repair_linux_timer(name)
 
     if enabled:
         startup_state.pause()
@@ -1111,6 +1131,8 @@ def configure_boot(enabled):
                     'Boot-time startup could not be verified.'
                 )
 
+        command(['systemctl', '--user', 'daemon-reload'])
+
         command([
             'systemctl', '--user', 'enable', '--now',
             name + '.timer'
@@ -1124,8 +1146,19 @@ def configure_boot(enabled):
             and result.get('startup_enabled') is True
             and result.get('before_login') is True
         ):
+            diagnostic = command([
+                'systemctl', '--user', 'show',
+                name + '.timer', name + '.service',
+                '--property=LoadState,ActiveState,SubState,Result',
+                '--no-pager'
+            ], check=False)
+
             raise RuntimeError(
-                'Automatic boot startup could not be verified.'
+                'Automatic boot startup could not be verified. '
+                'Scheduling remains suspended. '
+                + str(result.get('detail', ''))
+                + '\\n'
+                + diagnostic.stdout.strip()
             )
 
         startup_state.resume()
@@ -1133,8 +1166,9 @@ def configure_boot(enabled):
         result['scheduling_paused'] = False
 
         result['message'] = (
-            'Automatic boot startup enabled and verified. '
-            'Scheduling resumed.'
+            ('Legacy timer configuration repaired. ' if repaired else '')
+            + 'Automatic boot startup enabled and verified. '
+            + 'Scheduling resumed.'
         )
 
     else:
@@ -1349,7 +1383,7 @@ def export_mac_boot_task():
 
 
 
-def verify_linux_timer(name):
+def verify_linux_timer(name, allow_legacy=False):
     """Verify native systemd files and reject overridden units."""
     import stat
 
@@ -1371,10 +1405,22 @@ def verify_linux_timer(name):
         actual = Path(filename).read_text(encoding='utf-8')
 
         if actual.strip() != content.strip():
-            raise ValueError(
-                'Systemd unit differs from the expected configuration: '
-                + filename
+            legacy = content.replace(
+                'WorkingDirectory=' + unit_working_directory(ROOT),
+                'WorkingDirectory=' + unit_quote(ROOT),
+                1
             )
+
+            if not (
+                allow_legacy
+                and filename == paths[0]
+                and legacy != content
+                and actual.strip() == legacy.strip()
+            ):
+                raise ValueError(
+                    'Systemd unit differs from the expected configuration: '
+                    + filename
+                )
 
         unit = os.path.basename(filename)
 
@@ -1395,6 +1441,80 @@ def verify_linux_timer(name):
             raise ValueError(
                 'Systemd overrides detected. Automatic adoption refused.'
             )
+
+    return True
+
+
+
+def repair_linux_timer(name):
+    """Repair only an owned, exact legacy systemd configuration."""
+    import tempfile
+    import stat
+
+    if SYSTEM != 'Linux':
+        raise ValueError('Linux timer repair requires Linux.')
+
+    data = config()
+
+    if timer_ownership('Linux', name, data) != 'owned':
+        raise ValueError('Timer ownership could not be verified.')
+
+    verify_linux_timer(name, allow_legacy=True)
+
+    service_path = Path(target_paths('Linux', name)[0])
+    expected = linux_units(sys.executable, name)[0]
+    actual = service_path.read_text(encoding='utf-8')
+
+    if actual.strip() == expected.strip():
+        return False
+
+    legacy = expected.replace(
+        'WorkingDirectory=' + unit_working_directory(ROOT),
+        'WorkingDirectory=' + unit_quote(ROOT),
+        1
+    )
+
+    if actual.strip() != legacy.strip():
+        raise ValueError('Unrecognized legacy service configuration.')
+
+    startup_state.pause()
+
+    info = service_path.lstat()
+
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_mode & 0o022
+    ):
+        raise ValueError('Unsafe systemd service configuration.')
+
+    fd, temporary = tempfile.mkstemp(
+        prefix='.chizzify-repair-',
+        dir=str(service_path.parent)
+    )
+
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(expected)
+            f.flush()
+            os.fsync(f.fileno())
+
+        verify_linux_timer(name, allow_legacy=True)
+
+        if service_path.read_text(encoding='utf-8') != actual:
+            raise RuntimeError(
+                'Service configuration changed during repair.'
+            )
+
+        os.replace(temporary, service_path)
+
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+    command(['systemctl', '--user', 'daemon-reload'])
+
+    verify_linux_timer(name)
 
     return True
 

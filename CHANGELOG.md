@@ -1,3 +1,38 @@
+## v1.7.4 - Automatic Startup Reliability Update
+
+### Linux startup corrections
+
+- Corrected systemd WorkingDirectory syntax.
+- Preserved executable and argument quoting.
+- Validated installation paths containing spaces and percentage signs.
+- Added automatic repair of recognized legacy timer configurations.
+- Preserved timer ownership and native configuration safeguards.
+- Reloaded systemd before automatic startup activation.
+- Improved startup verification and failure diagnostics.
+- Kept scheduled publishing suspended until activation is verified.
+
+### Chizzify Studio
+
+- Distinguished intentionally suspended scheduling from unexpected inactivity.
+- Updated cross-platform automatic startup instructions.
+- Existing users can attempt legacy timer recovery through Enable boot startup.
+
+### Regression protection
+
+- Added native systemd parser validation.
+- Added legacy timer migration and ownership protection tests.
+- Added Studio suspension status tests.
+- Extended GitHub startup validation across Linux, Windows and macOS.
+
+### Validation and limitations
+
+- 620 Python regression tests passed locally.
+- Three additional native systemd parser tests passed locally.
+- 23 browser recovery regression tests passed locally.
+- Production timer migration and physical reboot verification remain pending.
+- Native Windows and macOS before-login operation requires OS authorization.
+- Intermittent Instagram processing failures remain a known limitation.
+
 ## v1.7.3 - Cross-Platform Automatic Startup
 
 ### Features

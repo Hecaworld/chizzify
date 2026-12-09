@@ -65,7 +65,7 @@ class TimerTests(unittest.TestCase):
     def test_linux_units_quote_paths_and_bind_service(self):
         with patch.object(timer, 'ROOT', '/home/Joe Doe/100% channel'):
             svc, tmr = timer.linux_units('/home/Joe Doe/python', 'chizzify-tick_1.5')
-        self.assertIn('WorkingDirectory="/home/Joe Doe/100%% channel"', svc)
+        self.assertIn('WorkingDirectory=/home/Joe Doe/100%% channel', svc)
         self.assertIn('ExecStart="/home/Joe Doe/python"', svc)
         self.assertIn('Unit=chizzify-tick_1.5.service', tmr)
 
