@@ -132,12 +132,118 @@ def query(system, name):
     return {'active': active, 'exists': r.returncode == 0, 'detail': 'Task registered and enabled' if active else 'Task missing or disabled'}
 
 
+
+def startup_status(system, name):
+    """Inspect startup configuration without changing OS settings."""
+    result = {
+        'startup_enabled': None,
+        'before_login': None,
+        'linger': None,
+        'startup_mode': 'unknown',
+        'startup_detail': 'Startup status is unavailable.',
+    }
+
+    if system == 'Linux':
+        try:
+            enabled = command([
+                'systemctl', '--user', 'is-enabled',
+                name + '.timer'
+            ], False)
+
+            state = enabled.stdout.strip()
+
+            if state == 'enabled':
+                result['startup_enabled'] = True
+            elif state in (
+                'disabled', 'masked', 'masked-runtime',
+                'enabled-runtime', 'not-found'
+            ):
+                result['startup_enabled'] = False
+
+            linger = command([
+                'loginctl', 'show-user', str(os.getuid()),
+                '--property=Linger', '--value'
+            ], False)
+
+            value = linger.stdout.strip().lower()
+
+            if linger.returncode == 0 and value in ('yes', 'no'):
+                result['linger'] = value == 'yes'
+
+            if result['startup_enabled'] is False:
+                result.update(
+                    before_login=False,
+                    startup_mode='disabled',
+                    startup_detail='Automatic startup is disabled.'
+                )
+            elif result['startup_enabled'] is True:
+                if result['linger'] is True:
+                    result.update(
+                        before_login=True,
+                        startup_mode='boot',
+                        startup_detail=(
+                            'Configured to start at boot, '
+                            'without requiring desktop login.'
+                        )
+                    )
+                elif result['linger'] is False:
+                    result.update(
+                        before_login=False,
+                        startup_mode='login',
+                        startup_detail=(
+                            'Starts with the user session. '
+                            'Enable lingering for pre-login operation.'
+                        )
+                    )
+                else:
+                    result['startup_detail'] = (
+                        'Timer enabled; pre-login status unknown.'
+                    )
+
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            pass
+
+    elif system == 'Darwin':
+        result['startup_detail'] = (
+            'LaunchAgent startup is associated with user login. '
+            'Pre-login startup is not configured.'
+        )
+        result['before_login'] = False
+
+    elif system == 'Windows':
+        result['startup_detail'] = (
+            'Periodic task registration is supported. '
+            'Explicit boot-time startup is not yet verified.'
+        )
+
+    return result
+
+
 def install():
     data = config()
     if data.get('os') != SYSTEM:
         raise ValueError('Saved OS does not match this computer. Save the detected OS first.')
     name = names(data['suffix'])[SYSTEM]
+    ownership = timer_ownership(SYSTEM, name, data)
+
+    if ownership == 'other_installation':
+        raise ValueError(
+            'This timer belongs to another Chizzify installation. '
+            'Choose a different suffix. Nothing was changed.'
+        )
+
+    if ownership in ('unknown', 'unverified'):
+        raise ValueError(
+            'Timer ownership could not be verified. '
+            'No startup settings were changed.'
+        )
+
     if data.get('installed'):
+        if ownership != 'owned':
+            raise ValueError(
+                'This folder does not own a verified timer.'
+            )
+
         if data['installed']['root'] != ROOT:
             raise ValueError('The folder has moved. Restore its location before managing its timer.')
         # Repeated clicks inspect the existing task; they never replace it.
@@ -198,6 +304,12 @@ def remove():
     name = owned['name']
     if owned['root'] != ROOT or owned['os'] != SYSTEM:
         raise ValueError('Timer ownership does not match this folder and OS.')
+    if timer_ownership(SYSTEM, name, data) != 'owned':
+        raise ValueError(
+            'Timer ownership could not be verified. '
+            'Removal refused.'
+        )
+
     path = registry_path(SYSTEM, name)
     with open(path, encoding='utf-8') as f:
         if json.load(f).get('root') != ROOT:
@@ -223,32 +335,209 @@ def remove():
     return {'message': 'Removed only this folder’s timer. Other timers were left alone.'}
 
 
+
+def timer_ownership(system, name, data):
+    """Identify ownership without modifying the timer or registry."""
+    owned = data.get('installed')
+    registry = registry_path(system, name)
+
+    try:
+        with open(registry, encoding='utf-8') as f:
+            record = json.load(f)
+
+        if not isinstance(record, dict):
+            return 'unknown'
+
+        owner = record.get('root')
+
+        if not isinstance(owner, str) or not owner:
+            return 'unknown'
+
+        if owner != ROOT:
+            return 'other_installation'
+
+        if (
+            isinstance(owned, dict)
+            and owned.get('root') == ROOT
+            and owned.get('name') == name
+            and owned.get('os') == system
+            and owned.get('suffix') == data.get('suffix')
+        ):
+            return 'owned'
+
+        return 'unverified'
+
+    except FileNotFoundError:
+        if owned:
+            return 'unverified'
+
+        return 'unregistered'
+
+    except (OSError, ValueError, TypeError):
+        return 'unknown'
+
+
 def status():
     data = config()
     name = names(data['suffix']).get(SYSTEM, '')
-    result = {'active': False, 'detail': 'Timer status unavailable.'}
+    ownership = timer_ownership(SYSTEM, name, data)
+
+    result = {
+        'active': False,
+        'detail': 'Timer status unavailable.'
+    }
 
     try:
         result = query(SYSTEM, name)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
         result['detail'] = str(e)
 
+    startup = startup_status(SYSTEM, name)
+
+    observed_active = bool(result.get('active'))
+    observed_startup = startup.get('startup_enabled')
+
+    if ownership != 'owned':
+        result['active'] = False
+
+        startup.update(
+            startup_enabled=None,
+            before_login=None,
+            startup_mode='unverified',
+            startup_detail=(
+                'This installation does not own a verified timer.'
+            )
+        )
+
+        if ownership == 'other_installation':
+            result['detail'] = (
+                'This timer belongs to another Chizzify installation. '
+                'Choose a different suffix.'
+            )
+            startup['startup_mode'] = 'other_installation'
+            startup['startup_detail'] = (
+                'Another installation owns this timer. '
+                'Its startup settings will not be changed.'
+            )
+
+        elif ownership == 'unregistered' and not observed_active:
+            startup.update(
+                startup_enabled=False,
+                before_login=False,
+                startup_mode='not_installed',
+                startup_detail='Automatic startup is not installed.'
+            )
+
     return dict(
         result,
         detected_os=SYSTEM,
         suffix=data['suffix'],
         name=name,
-        installed=bool(data.get('installed'))
+        installed=bool(data.get('installed')),
+        ownership=ownership,
+        owned=ownership == 'owned',
+        observed_active=observed_active,
+        observed_startup_enabled=observed_startup,
+        **startup
     )
+
+
+
+def configure_boot(enabled):
+    """Manage automatic startup for this folder's owned timer."""
+
+    if SYSTEM != 'Linux':
+        raise ValueError(
+            'Explicit pre-login boot controls currently support Linux only.'
+        )
+
+    data = config()
+    name = names(data['suffix'])[SYSTEM]
+
+    if timer_ownership(SYSTEM, name, data) != 'owned':
+        raise ValueError(
+            'Install this folder\'s own timer first. '
+            'No startup settings were changed.'
+        )
+
+    if enabled:
+        state = startup_status(SYSTEM, name)
+
+        if state.get('linger') is not True:
+            command([
+                'loginctl', 'enable-linger', str(os.getuid())
+            ])
+
+            state = startup_status(SYSTEM, name)
+
+            if state.get('linger') is not True:
+                raise RuntimeError(
+                    'The OS did not confirm user lingering. '
+                    'Boot-time startup could not be verified.'
+                )
+
+        command([
+            'systemctl', '--user', 'enable', '--now',
+            name + '.timer'
+        ])
+
+        result = status()
+
+        if not (
+            result.get('owned')
+            and result.get('active')
+            and result.get('startup_enabled') is True
+            and result.get('before_login') is True
+        ):
+            raise RuntimeError(
+                'Automatic boot startup could not be verified.'
+            )
+
+        result['message'] = (
+            'Automatic boot startup enabled and verified.'
+        )
+
+    else:
+        command([
+            'systemctl', '--user', 'disable', '--now',
+            name + '.timer'
+        ])
+
+        result = status()
+
+        if (
+            result.get('active')
+            or result.get('startup_enabled') is not False
+        ):
+            raise RuntimeError(
+                'The OS did not confirm startup was disabled.'
+            )
+
+        result['message'] = (
+            'Automatic startup disabled. '
+            'Timer configuration and user lingering were preserved. '
+            'An already running job may finish normally.'
+        )
+
+    return result
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--suffix')
     ap.add_argument('--os', choices=['Linux', 'Darwin', 'Windows'])
-    ap.add_argument('--remove', action='store_true')
-    ap.add_argument('--status', action='store_true')
-    ap.add_argument('--print', dest='dry', action='store_true')
+    actions = ap.add_mutually_exclusive_group()
+    actions.add_argument('--remove', action='store_true')
+    actions.add_argument('--status', action='store_true')
+    actions.add_argument('--print', dest='dry', action='store_true')
+    actions.add_argument(
+        '--enable-boot', action='store_true',
+        help='Enable owned Linux timer and pre-login startup'
+    )
+    actions.add_argument(
+        '--disable-boot', action='store_true',
+        help='Disable owned Linux timer without deleting it'
+    )
     args = ap.parse_args()
     try:
         if args.suffix or args.os:
@@ -256,7 +545,16 @@ def main():
         if args.dry:
             print(json.dumps({'name': names(config()['suffix'])[SYSTEM], 'os': SYSTEM}, indent=2))
             return 0
-        result = status() if args.status else remove() if args.remove else install()
+        if args.enable_boot:
+            result = configure_boot(True)
+        elif args.disable_boot:
+            result = configure_boot(False)
+        elif args.status:
+            result = status()
+        elif args.remove:
+            result = remove()
+        else:
+            result = install()
         print(json.dumps(result, indent=2))
         return 0
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as e:

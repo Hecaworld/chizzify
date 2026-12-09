@@ -27,9 +27,18 @@ def save_timer(suffix, system):
 def start(action, system):
     if system != install_tick.SYSTEM:
         raise ValueError('Choose the detected operating system. This page controls only this computer.')
-    allowed = {'install', 'remove', 'check', 'doctor', 'tick'}
+    allowed = {
+        'install', 'remove', 'check', 'doctor', 'tick',
+        'enable-boot', 'disable-boot'
+    }
     if action not in allowed:
         raise ValueError('Unknown setup action.')
+    if action in ('enable-boot', 'disable-boot'):
+        if system != 'Linux':
+            raise ValueError(
+                'Explicit boot startup controls currently support Linux only.'
+            )
+
     with LOCK:
         if STATE['state'] == 'running':
             raise ValueError('A setup action is still running. Wait for its result.')
@@ -41,7 +50,16 @@ def start(action, system):
 def worker(action):
     ok, output = False, ''
     try:
-        if action in ('install', 'remove', 'check'):
+        if action in ('enable-boot', 'disable-boot'):
+            result = install_tick.configure_boot(
+                action == 'enable-boot'
+            )
+            output = result.get('message') or result.get(
+                'startup_detail', ''
+            )
+            ok = True
+
+        elif action in ('install', 'remove', 'check'):
             result = {'install': install_tick.install, 'remove': install_tick.remove, 'check': install_tick.status}[action]()
             output = result.get('message') or result.get('detail', '')
             if result.get('name'):

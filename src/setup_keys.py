@@ -590,7 +590,7 @@ def api_onboarding(_body):
         {"title": "Save appearance and sound", "ok": os.path.isfile(os.path.join(ROOT, "look.json")), "tab": "look", "detail": "Choose captions, font and audio levels, preview, then save."},
         {"title": "Generate and watch a first video", "ok": generated, "tab": "create", "detail": "Choose your niche and direction. Leave Upload unticked for a local cloud-generated test, then watch it."},
         {"title": "Make a YouTube test upload", "ok": uploaded, "tab": "create", "detail": "Choose YouTube only and private for the first upload. Confirm it in the intended channel. The checklist records API success, not a human playback review."},
-        {"title": "Save schedule and start this folder’s timer", "ok": os.path.isfile(store.SCHEDULE_FILE) and any(sched[k]["enabled"] for k in ("series","parenting","trends","discover")) and timer["active"], "tab": "schedule", "detail": "Set local posting times, save, choose a unique suffix and install/start the timer. Due jobs can run immediately."},
+        {"title": "Save schedule and start this folder’s timer", "ok": os.path.isfile(store.SCHEDULE_FILE) and any(sched[k]["enabled"] for k in ("series","parenting","trends","discover")) and timer["active"], "tab": "schedule", "detail": "Set local posting times, save, choose a unique suffix and install/start the timer. On Linux, enable boot startup to run before login. Due jobs can run immediately."},
     ]
     return {"ok": True, "steps": steps, "complete": all(s["ok"] for s in steps), "installer_url": installer_url(), "configured": configured}
 
@@ -1956,6 +1956,50 @@ details.block>summary{font:600 1.15rem var(--serif);color:var(--ink)}
             <button class="btn ghost" id="timer-remove" type="button">Remove this folder’s timer</button>
           </div>
           <p class="hint">The computer must be awake and online. Windows and macOS use your signed-in session. Linux needs a working systemd user session. These buttons control this computer only; choosing another OS does not configure a remote computer. Initial Python and FFmpeg installation still happens outside this page.</p>
+
+          <div style="margin:20px 0;padding:18px;border:1px solid var(--line);border-radius:14px">
+            <h2>Automatic Startup</h2>
+            <p class="hint">
+              Run Chizzify in the background without keeping
+              a browser or terminal open.
+            </p>
+
+            <p id="startup-status" role="status">
+              Checking startup configuration...
+            </p>
+
+            <p id="startup-ownership" class="hint"></p>
+            <p id="startup-mode" class="hint"></p>
+            <p id="startup-detail" class="hint"></p>
+
+            <div class="actions">
+              <button class="btn" type="button"
+                id="timer-enable-boot" disabled>
+                Enable boot startup
+              </button>
+
+              <button class="btn ghost" type="button"
+                id="timer-disable-boot" disabled>
+                Disable startup
+              </button>
+
+              <button class="btn ghost" type="button"
+                id="startup-refresh">
+                Refresh startup status
+              </button>
+            </div>
+
+            <p class="hint" style="margin-top:12px">
+              Install this folder's timer first.
+              Linux pre-login startup may require permission
+              to enable user lingering.
+              Enabling startup can run due saved jobs.
+              Disabling startup preserves your schedules,
+              account settings and timer configuration.
+              A running job may finish normally.
+            </p>
+          </div>
+
           <p id="timer-state" role="status"></p>
           <pre id="timer-output" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:25rem;overflow:auto" aria-live="polite"></pre>
           <div id="timer-error" class="err" role="alert"></div>
@@ -2854,8 +2898,16 @@ function stopProgress() { clearTimeout(progTimer); progTimer = null; }
 
 // ---- timer controls (long-running actions are polled, not tied to a browser request)
 let timerPoll = null, savedTimer = null, timerWatch = "", timerBusy = null;
-const TIMER_TITLES = {install: "Installing the timer\u2026", check: "Checking the timer\u2026", doctor: "Checking the installation\u2026", tick: "Checking the saved schedule\u2026", remove: "Removing the timer\u2026"};
-const timerButtons = ["timer-save", "timer-install", "timer-check", "timer-doctor", "timer-tick", "timer-remove"];
+const TIMER_TITLES = {
+      "enable-boot": "Enabling automatic startup...",
+      "disable-boot": "Disabling automatic startup...",
+      install: "Installing the timer\u2026", check: "Checking the timer\u2026", doctor: "Checking the installation\u2026", tick: "Checking the saved schedule\u2026", remove: "Removing the timer\u2026"};
+const timerButtons = [
+      "timer-save", "timer-install", "timer-check",
+      "timer-doctor", "timer-tick", "timer-remove",
+      "timer-enable-boot", "timer-disable-boot",
+      "startup-refresh"
+    ];
 function timerDirty() {
   return !savedTimer || $("timer-os").value !== savedTimer.detected_os || $("timer-suffix").value.trim() !== savedTimer.suffix;
 }
@@ -2867,7 +2919,55 @@ async function loadTimer() {
   $("timer-state").textContent = a.state === "running" ? "Working: " + a.action + ". You can keep this page open." :
     (t.active ? "Timer is registered and active. " : "Timer is not active. ") + (a.state === "done" ? (a.ok ? "Last action succeeded." : "Last action failed. Read the details below.") : t.detail);
   $("timer-output").textContent = a.output || t.detail;
-  timerButtons.forEach((id) => { $(id).disabled = a.state === "running"; });
+  timerButtons.forEach((id) => {
+    $(id).disabled = a.state === "running";
+  });
+
+  const startupModes = {
+    boot: "Before user login",
+    login: "After user login",
+    disabled: "Disabled",
+    not_installed: "Not installed",
+    other_installation: "Another installation",
+    unverified: "Unverified",
+    unknown: "Unknown"
+  };
+
+  $("startup-status").textContent =
+    "Automatic startup: " +
+    (t.startup_enabled === true ? "Enabled" :
+     t.startup_enabled === false ? "Disabled" :
+     "Not verified");
+
+  $("startup-ownership").textContent =
+    "Timer ownership: " +
+    (t.owned === true ? "This installation" :
+     t.ownership === "other_installation" ?
+     "Another installation" : "Not verified");
+
+  $("startup-mode").textContent =
+    "Startup mode: " +
+    (startupModes[t.startup_mode] || "Unknown");
+
+  $("startup-detail").textContent =
+    t.startup_detail || "Startup information unavailable.";
+
+  const canManageBoot =
+    a.state !== "running" &&
+    t.detected_os === "Linux" &&
+    t.owned === true &&
+    !timerDirty();
+
+  $("timer-enable-boot").disabled =
+    !canManageBoot ||
+    (t.startup_enabled === true &&
+     t.before_login === true &&
+     t.active === true);
+
+  $("timer-disable-boot").disabled =
+    !canManageBoot ||
+    (t.startup_enabled === false && !t.active);
+
   $("timer-os").disabled = $("timer-suffix").disabled = a.state === "running";
   if (a.state === "done" && timerWatch) {          // an action started from this page has finished: tell the person in a modal
     const what = timerWatch; timerWatch = "";
@@ -2884,11 +2984,31 @@ $("timer-save").onclick = () => run($("timer-save"), $("timer-error"), async () 
   await loadTimer();
   await notify("Timer settings saved", "Click Install and start timer when you are ready.");
 });
-["install", "check", "doctor", "tick", "remove"].forEach((action) => {
+[
+  "install", "check", "doctor", "tick", "remove",
+  "enable-boot", "disable-boot"
+].forEach((action) => {
   $("timer-" + action).onclick = () => run($("timer-" + action), $("timer-error"), async () => {
     if (timerDirty()) throw new Error("Save timer settings first. The selected OS must match this computer.");
     if (action === "remove" && !await confirmModal("Remove only this folder’s timer? Other timers will keep running.")) return;
     if (action === "tick" && !await confirmModal("Check the saved schedule now? Due jobs may generate and upload videos to your configured accounts.")) return;
+
+    if (action === "enable-boot") {
+      if (!await confirmModal(
+        "Enable Chizzify startup before login? " +
+        "This may enable user lingering for your OS account. " +
+        "Due saved jobs may generate and publish videos."
+      )) return;
+    }
+
+    if (action === "disable-boot") {
+      if (!await confirmModal(
+        "Disable automatic startup for this installation? " +
+        "Saved schedules and settings will be preserved. " +
+        "A running job may finish normally."
+      )) return;
+    }
+
     timerWatch = action;
     const busy = modal({kind: "busy", title: TIMER_TITLES[action] || "Working\u2026", message: "This can take a little while. You can keep this page open.", dismissible: false, buttons: []});
     timerBusy = busy;
@@ -2896,6 +3016,9 @@ $("timer-save").onclick = () => run($("timer-save"), $("timer-error"), async () 
     catch (e) { timerWatch = ""; timerBusy = null; busy.close(null); throw e; }
   });
 });
+
+$("startup-refresh").onclick = () =>
+  run($("startup-refresh"), $("timer-error"), loadTimer);
 
 // ---- topic lists
 let nicheInfo = {options: [], min: 20};

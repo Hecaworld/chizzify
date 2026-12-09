@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.7.2 - Automatic Startup Update
+
+### Added
+
+- Linux boot startup enable and disable controls.
+- Automatic Startup dashboard section.
+- Startup status and timer ownership reporting.
+- Folder-specific startup ownership safeguards.
+- Twelve permanent automated startup tests.
+
+### Changed
+
+- Updated onboarding and scheduler instructions.
+- Improved timer status reporting.
+- Preserved configuration when disabling startup.
+
+### Validation
+
+- All 488 automated tests passed.
+- Actual reboot-cycle validation remains pending.
+
 ## Chizzify AI v1.7.0
 
 - Added multi-account publishing and local account profiles.

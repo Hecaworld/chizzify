@@ -1,5 +1,43 @@
 # Chizzify AI — Release notes
 
+## Chizzify AI v1.7.2 - Automatic Startup Update
+
+### New features
+
+- Automatic Linux background startup before login.
+- Dashboard enable, disable and refresh controls.
+- Folder-specific timer ownership protection.
+- Startup mode and lingering status reporting.
+- Explicit startup confirmation dialogs.
+- Command-line startup controls.
+- Preservation of schedules and account settings.
+- Updated onboarding instructions.
+
+### Validation
+
+- 465 Python automated tests passed.
+- 23 existing browser regression tests passed.
+- Total: 488 passing automated tests.
+- 12 new permanent startup regression tests.
+- Manual dashboard status and refresh validation.
+- Production scheduler remained active and enabled.
+
+### Known limitations
+
+- Actual reboot-cycle execution remains unverified.
+- OS permission handling was tested using simulations.
+- Owned-timer browser interactions remain unverified.
+- Explicit pre-login startup controls support Linux only.
+- Damaged timer ownership may require manual recovery.
+- Intermittent Instagram native upload failures remain
+  an existing known limitation.
+
+### Distribution
+
+Chizzify remains standalone and source-available under
+the HecaWorld unLTD Inc. proprietary software licence.
+No mandatory hosting service is introduced.
+
 ## Chizzify AI v1.7.0
 
 ### Multi-Account Standalone Edition

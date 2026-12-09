@@ -158,3 +158,60 @@ Third-party components retain their respective licenses.
 
 Commercial licensing and permissions:
 https://hecaworld.com
+
+## Automatic Startup (v1.7.2)
+
+Chizzify AI can run automatically in the background
+without an open browser or terminal.
+
+### Linux setup
+
+1. Open the Chizzify dashboard.
+2. Navigate to the Schedule tab.
+3. Configure and save your posting schedule.
+4. Save a unique timer suffix.
+5. Click Install and start timer.
+6. Click Enable boot startup.
+7. Confirm and review the startup status.
+
+Linux user lingering allows Chizzify to start before
+desktop login. The scheduler checks saved schedules
+approximately every five minutes when idle.
+
+### Command-line controls
+
+Check startup status:
+
+    ./venv/bin/python chizzify.py install-timer --status
+
+Enable boot startup:
+
+    ./venv/bin/python chizzify.py install-timer --enable-boot
+
+Disable startup:
+
+    ./venv/bin/python chizzify.py install-timer --disable-boot
+
+If permission to enable lingering is denied, an
+authorized administrator can execute:
+
+    sudo loginctl enable-linger "$(id -un)"
+
+Then retry the Enable boot startup operation.
+
+### Startup safeguards
+
+- Only verified folder-owned timers are managed.
+- Other installations' timers are protected.
+- Startup activation requires explicit user action.
+- Enabling startup may execute due saved jobs.
+- Disabling startup preserves schedules and accounts.
+- An already running job may finish normally.
+- User lingering is preserved when startup is disabled.
+- No saved schedule means no automatic posting.
+
+The computer must be powered on, awake and online.
+
+Explicit pre-login startup controls support Linux only.
+Windows and macOS retain their existing scheduling
+mechanisms, which have not been natively validated.
