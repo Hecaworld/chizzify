@@ -85,3 +85,9 @@ Chizzify does not collect operating-system passwords.
 
 ## 1.5 — Historical
 - Consolidated application and direct OAuth community edition.
+
+### Windows installation reliability
+
+- Fixed optional Kokoro prompt failure in unattended setup.
+- Native Windows 11 installation and application launch confirmed using Python 3.13.1.
+- Fresh installation through the corrected launcher remains to be verified.

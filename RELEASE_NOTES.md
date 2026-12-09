@@ -243,3 +243,9 @@ Account creation, native administrator/security approval, API keys, sign-ins, se
 Keep the launcher open until setup/installation/generation actions finish. Closing it stops its setup servers; it does not remove installed timers. Keep each channel in a permanent separate folder. Do not move a folder while its timer is registered. Due jobs can start immediately when enabling a timer. Windows/macOS timers require a signed-in session; Linux automatic scheduling requires systemd user services. Keep the computer awake and online.
 
 Corporate security policy, unavailable package repositories, service outages, expiring tokens and platform review requirements can still block a step; errors are surfaced and retryable, not labelled success. Optional Kokoro/TikTok/X paths from the original application remain present; the standard guided installation uses the existing online-voice workflow and YouTube/Facebook/Instagram interface. These optional paths were not tested live.
+
+### Windows installation reliability
+
+- Fixed optional Kokoro prompt failure in unattended setup.
+- Native Windows 11 installation and application launch confirmed using Python 3.13.1.
+- Fresh installation through the corrected launcher remains to be verified.

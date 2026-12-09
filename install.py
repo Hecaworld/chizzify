@@ -185,7 +185,14 @@ def main() -> int:
     step(3, total, "Backup voice (used only if Microsoft's free voice is down)")
     want = args.with_kokoro
     if not want and not args.skip_pip and sys.stdin.isatty():
-        want = input("  Install the offline Kokoro voice now? Large download (PyTorch). [y/N] ").strip().lower().startswith("y")
+        want = False
+        if sys.stdin is not None and sys.stdin.isatty():
+            try:
+                want = input("  Install the offline Kokoro voice now? Large download (PyTorch). [y/N] ").strip().lower().startswith("y")
+            except EOFError:
+                want = False
+        else:
+            print("  Non-interactive setup: skipping optional Kokoro voice.")
     if want and not args.skip_pip:
         if not pip_install("requirements-kokoro.txt"):
             print("  Continuing without it. You can retry later with:  python install.py --with-kokoro")
